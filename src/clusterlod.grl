@@ -40,6 +40,13 @@ pub struct Config {
     simplify_preserve_folds: bool,
     // Moves open-border vertices outward to offset area lost by simplification (mutates positions).
     simplify_dilate_borders: bool,
+    // Abundance: keep foliage leaf area through simplification (Cook et al. 2007): the area a group loses is given back
+    // by scaling every surviving free piece (a connected component with no group-locked vertex) about its centroid (or
+    // its caller-locked attachment) by one factor; the displacement bounds the group error (mutates positions).
+    simplify_preserve_area: bool,
+    // Abundance: when simplification is stuck, drop whole free pieces in a stable random order instead of the sloppy
+    // fallback; the error is the largest dropped piece's radius.
+    simplify_fallback_prune: bool,
     optimize_bounds: bool,
     optimize_clusters: bool,
     optimize_clusters_level: u64
@@ -122,6 +129,8 @@ pub fn default_config(max_triangles: u64) -> Config {
         simplify_regularize: false,
         simplify_preserve_folds: false,
         simplify_dilate_borders: false,
+        simplify_preserve_area: false,
+        simplify_fallback_prune: false,
         optimize_bounds: false,
         optimize_clusters: true,
         optimize_clusters_level: 1
@@ -367,7 +376,7 @@ fn edge_sq<a>(p: (&a f32[]), a: u64, b: u64, stride: u64) -> f32 {
 
 // simplify: attribute-aware sparse simplification with the permissive and sloppy fallbacks, the
 // degenerate-output guard and the optional edge-length error limit.
-fn simplify_group<a, b>(config: (&a Config), mesh: (&a Mesh), indices: (&b u64[]), locks: (&a u8[]), target: u64) -> meshopt::Simplified {
+fn simplify_group<a, b>(config: (&a Config), mesh: (&a Mesh), indices: (&b u64[]), locks: (&a u8[]), remap: (&b u64[]), target: u64) -> meshopt::Simplified {
     mut options = meshopt::SIMPLIFY_SPARSE | meshopt::SIMPLIFY_ERROR_ABSOLUTE;
     if config.simplify_error_clamped {
         options = options | meshopt::SIMPLIFY_ERROR_CLAMPED;
@@ -401,7 +410,10 @@ fn simplify_group<a, b>(config: (&a Config), mesh: (&a Mesh), indices: (&b u64[]
             }
         }
     }
-    if (target < lod.len()) && config.simplify_fallback_sloppy {
+    if (target < lod.len()) && config.simplify_fallback_prune {
+        error = prune_pieces(&mut lod, &mesh, &locks, &remap, target, error);
+    }
+    if (target < lod.len()) && config.simplify_fallback_sloppy && (config.simplify_fallback_prune == false) {
         r := simplify_fallback(&mesh, &indices, &locks, target);
         lod = r.indices.copy();
         error = r.error * config.simplify_error_factor_sloppy;
@@ -441,7 +453,7 @@ fn output_group<a, b>(lod: (&a mut Lod), config: (&b Config), mesh: (&b Mesh), g
             bounds = bounds_compute(&mesh, &idx, w.bounds.error);
         }
         mut snapshot = f32[];
-        if config.simplify_dilate_borders {
+        if config.simplify_dilate_borders || config.simplify_preserve_area {
             for j in idx.len() {
                 for k in 3 {
                     snapshot.push(mesh.positions[idx[j] * mesh.stride + k]);
@@ -506,6 +518,325 @@ fn boundary_area<a, b>(mesh: (&a Mesh), indices: (&b u64[]), locks: (&a u8[]), r
         area = area + sq.sqrt() * half;
     }
     return area;
+}
+
+
+// ---------------------------------------------------------------- Abundance: area preservation and leaf pruning
+
+// A vertex locked because its piece continues in another group (not merely a caller vertex_lock, such as a petiole on
+// its twig).
+fn group_locked<a, b>(mesh: (&a Mesh), locks: (&b u8[]), v: u64) -> bool {
+    ((locks[v] & 1) != 0) && !((mesh.lock.len() != 0) && ((mesh.lock[v] & 1) != 0))
+}
+
+fn uf_find(parent: &mut u64[], x0: u64) -> u64 {
+    mut x = x0;
+    while parent[x] != x {
+        parent[x] = parent[parent[x]];
+        x = parent[x];
+    }
+    x
+}
+
+fn sort_u64(v: &mut u64[]) {
+    n := v.len();
+    fn sift(v: &mut u64[], start: u64, end: u64) {
+        mut root = start;
+        while 2 * root + 1 < end {
+            mut child = 2 * root + 1;
+            if child + 1 < end && v[child] < v[child + 1] { child += 1; }
+            if v[root] < v[child] { v.swap(root, child); root = child; } else { return; }
+        }
+    }
+    mut st = n / 2;
+    while st > 0 { st -= 1; sift(v, st, n); }
+    mut end = n;
+    while end > 1 { end -= 1; v.swap(0, end); sift(v, 0, end); }
+}
+
+fn sorted_unique(v: &u64[]) -> u64[] {
+    mut s = u64[];
+    for x in v { s.push(*x); }
+    sort_u64(&mut s);
+    mut out = u64[];
+    for i in s.len() {
+        if (i == 0) || (s[i] != s[i - 1]) { out.push(s[i]); }
+    }
+    out
+}
+
+// lower_bound; v.len() when absent (the C++ ~size_t(0) sentinel is checked by equality).
+fn find_slot(v: &u64[], x: u64) -> u64 {
+    mut lo: u64 = 0;
+    mut hi = v.len();
+    while lo < hi {
+        mid := (lo + hi) / 2;
+        if v[mid] < x { lo = mid + 1; } else { hi = mid; }
+    }
+    lo
+}
+
+fn hash32(k: u64) -> u64 {
+    mut h = (k * 2654435761) & 4294967295;
+    h = h ^ (h >> 16);
+    h = (h * 2146121005) & 4294967295;
+    h = h ^ (h >> 15);
+    h = (h * 2221713035) & 4294967295;
+    h = h ^ (h >> 16);
+    h
+}
+
+// prunePieces: drops whole free pieces of lod in a stable random order until it fits target; returns the error.
+fn prune_pieces<a, b>(lod: &mut u64[], mesh: (&a Mesh), locks: (&a u8[]), remap: (&b u64[]), target: u64, error_in: f32) -> f32 {
+    mut canon = u64[];
+    for i in lod.len() { canon.push(remap[lod[i]]); }
+    ids := sorted_unique(&canon);
+    n := ids.len();
+    mut parent = u64[];
+    for i in n { parent.push(i); }
+    mut slot = u64[];
+    for i in lod.len() { slot.push(find_slot(&ids, canon[i])); }
+    mut i: u64 = 0;
+    while i < lod.len() {
+        for e in 1..3 {
+            a := uf_find(&mut parent, slot[i]);
+            b := uf_find(&mut parent, slot[i + e]);
+            parent[b] = a;
+        }
+        i += 3;
+    }
+    mut tris = u64[];
+    mut key = u64[];
+    mut locked = u8[];
+    mut centre = f32[];
+    mut radius = f32[];
+    for _ in n { tris.push(0); key.push(4294967295); locked.push(0); radius.push(0.0); }
+    for _ in n * 4 { centre.push(0.0); }
+    st := mesh.stride;
+    for q in lod.len() {
+        r := uf_find(&mut parent, slot[q]);
+        if q % 3 == 0 { tris[r] += 1; }
+        if group_locked(&mesh, &locks, lod[q]) { locked[r] = 1; }
+        if canon[q] < key[r] { key[r] = canon[q]; }
+        v := canon[q] * st;
+        centre[r * 4] += mesh.positions[v];
+        centre[r * 4 + 1] += mesh.positions[v + 1];
+        centre[r * 4 + 2] += mesh.positions[v + 2];
+        centre[r * 4 + 3] += 1.0;
+    }
+    for q in lod.len() {
+        r := uf_find(&mut parent, slot[q]);
+        v := canon[q] * st;
+        dx := mesh.positions[v] - centre[r * 4] / centre[r * 4 + 3];
+        dy := mesh.positions[v + 1] - centre[r * 4 + 1] / centre[r * 4 + 3];
+        dz := mesh.positions[v + 2] - centre[r * 4 + 2] / centre[r * 4 + 3];
+        d2 := dx * dx + dy * dy + dz * dz;
+        radius[r] = fmax(radius[r], d2.sqrt());
+    }
+    // (hashed key, piece) pairs, sorted lexicographically
+    mut order = u64[];
+    for r in n {
+        if (parent[r] == r) && (tris[r] != 0) && (locked[r] == 0) { order.push((hash32(key[r]) << 32) | r); }
+    }
+    sort_u64(&mut order);
+    mut count = lod.len() / 3;
+    mut dropped = u8[];
+    for _ in n { dropped.push(0); }
+    mut dropped_radius: f32 = 0.0;
+    mut k: u64 = 0;
+    while (k < order.len()) && (count > target / 3) {
+        r := order[k] & 4294967295;
+        k += 1;
+        if count == tris[r] { break; }
+        dropped[r] = 1;
+        count -= tris[r];
+        dropped_radius = fmax(dropped_radius, radius[r]);
+    }
+    mut out = u64[];
+    mut t: u64 = 0;
+    while t < lod.len() {
+        if dropped[uf_find(&mut parent, slot[t])] == 0 {
+            out.push(lod[t]);
+            out.push(lod[t + 1]);
+            out.push(lod[t + 2]);
+        }
+        t += 3;
+    }
+    *lod = out;
+    fmax(error_in, dropped_radius)
+}
+
+pub struct AreaPlan { canon: u64[], parent: u64[], centroid: f32[], movable: u8[], moved: u8[], scale: f32 }
+
+fn empty_plan() -> AreaPlan { AreaPlan { canon: u64[], parent: u64[], centroid: f32[], movable: u8[], moved: u8[], scale: 1.0 } }
+
+fn area_slot(plan: &AreaPlan, c: u64) -> u64 {
+    at := find_slot(&plan.canon, c);
+    if (at < plan.canon.len()) && (plan.canon[at] == c) { at } else { 18446744073709551615 }
+}
+
+// triangleArea: the area, and the vertex-mean centroid written to c[0..3).
+fn triangle_area<a>(mesh: (&a Mesh), i0: u64, i1: u64, i2: u64, c: &mut f32[]) -> f32 {
+    st := mesh.stride;
+    p := &mesh.positions;
+    va := i0 * st;
+    vb := i1 * st;
+    vc := i2 * st;
+    abx := p[vb] - p[va];
+    aby := p[vb + 1] - p[va + 1];
+    abz := p[vb + 2] - p[va + 2];
+    acx := p[vc] - p[va];
+    acy := p[vc + 1] - p[va + 1];
+    acz := p[vc + 2] - p[va + 2];
+    nx := aby * acz - abz * acy;
+    ny := abz * acx - abx * acz;
+    nz := abx * acy - aby * acx;
+    third: f32 = 1.0 / 3.0;
+    for k in 3 { c[k] = (p[va + k] + p[vb + k] + p[vc + k]) * third; }
+    half: f32 = 0.5;
+    (nx * nx + ny * ny + nz * nz).sqrt() * half
+}
+
+// preserveAreaPlan: the area-restoring scale of a simplified group; returns the error it adds (0: nothing to restore).
+fn preserve_area_plan<a, b>(mesh: (&a Mesh), merged: (&b u64[]), simplified: (&b u64[]), locks: (&b u8[]), remap: (&b u64[]), plan: &mut AreaPlan) -> f32 {
+    none: u64 = 18446744073709551615;
+    plan.scale = 1.0;
+    mut cs = u64[];
+    for i in merged.len() { cs.push(remap[merged[i]]); }
+    plan.canon = sorted_unique(&cs);
+    n := plan.canon.len();
+    plan.parent = u64[];
+    for i in n { plan.parent.push(i); }
+    mut i: u64 = 0;
+    while i < merged.len() {
+        a := area_slot(&plan, remap[merged[i]]);
+        for e in 1..3 {
+            b := area_slot(&plan, remap[merged[i + e]]);
+            ra := uf_find(&mut plan.parent, a);
+            rb := uf_find(&mut plan.parent, b);
+            plan.parent[rb] = ra;
+        }
+        i += 3;
+    }
+    mut piece = u64[];
+    for j in n { piece.push(uf_find(&mut plan.parent, j)); }
+    i = 0;
+    while i < simplified.len() {
+        a := area_slot(&plan, remap[simplified[i]]);
+        if a == none { return 0.0; }
+        for e in 1..3 {
+            b := area_slot(&plan, remap[simplified[i + e]]);
+            if b == none { return 0.0; }
+            ra := uf_find(&mut plan.parent, a);
+            rb := uf_find(&mut plan.parent, b);
+            plan.parent[rb] = ra;
+        }
+        i += 3;
+    }
+    plan.centroid = f32[];
+    for _ in n * 4 { plan.centroid.push(0.0); }
+    plan.movable = u8[];
+    for _ in n { plan.movable.push(1); }
+    mut first_piece = u64[];
+    for _ in n { first_piece.push(none); }
+    for j in n {
+        root := uf_find(&mut plan.parent, j);
+        if group_locked(&mesh, &locks, plan.canon[j]) { plan.movable[root] = 0; }
+        if first_piece[root] == none { first_piece[root] = piece[j]; } else if first_piece[root] != piece[j] { plan.movable[root] = 0; }
+    }
+    mut c = f32[0.0, 0.0, 0.0];
+    mut lost: f64 = 0.0;
+    i = 0;
+    while i < merged.len() {
+        ar := triangle_area(&mesh, merged[i], merged[i + 1], merged[i + 2], &mut c);
+        lost += f64(ar);
+        i += 3;
+    }
+    i = 0;
+    while i < simplified.len() {
+        sl := area_slot(&plan, remap[simplified[i]]);
+        ar := triangle_area(&mesh, simplified[i], simplified[i + 1], simplified[i + 2], &mut c);
+        r := uf_find(&mut plan.parent, sl) * 4;
+        plan.centroid[r] += c[0] * ar;
+        plan.centroid[r + 1] += c[1] * ar;
+        plan.centroid[r + 2] += c[2] * ar;
+        plan.centroid[r + 3] += ar;
+        lost -= f64(ar);
+        i += 3;
+    }
+    mut free_area: f64 = 0.0;
+    for j in n {
+        if (plan.parent[j] == j) && (plan.movable[j] != 0) && (plan.centroid[j * 4 + 3] > 0.0) { free_area += f64(plan.centroid[j * 4 + 3]); }
+    }
+    if !(lost > 0.0) || !(free_area > 0.0) { return 0.0; }
+    ratio := (free_area + lost) / free_area;
+    plan.scale = f32((if ratio < 4.0 { ratio } else { 4.0 }).sqrt());
+    for j in n {
+        if (plan.parent[j] == j) && (plan.centroid[j * 4 + 3] > 0.0) {
+            for k in 3 { plan.centroid[j * 4 + k] = plan.centroid[j * 4 + k] / plan.centroid[j * 4 + 3]; }
+        }
+    }
+    st := mesh.stride;
+    {
+        mut anchor = f32[];
+        for _ in n * 4 { anchor.push(0.0); }
+        for j in n {
+            if (locks[plan.canon[j]] & 1) != 0 {
+                root := uf_find(&mut plan.parent, j) * 4;
+                v := plan.canon[j] * st;
+                anchor[root] += mesh.positions[v];
+                anchor[root + 1] += mesh.positions[v + 1];
+                anchor[root + 2] += mesh.positions[v + 2];
+                anchor[root + 3] += 1.0;
+            }
+        }
+        for j in n {
+            if anchor[j * 4 + 3] > 0.0 {
+                for k in 3 { plan.centroid[j * 4 + k] = anchor[j * 4 + k] / anchor[j * 4 + 3]; }
+            }
+        }
+    }
+    mut moved: f32 = 0.0;
+    for q in simplified.len() {
+        root := uf_find(&mut plan.parent, area_slot(&plan, remap[simplified[q]]));
+        if plan.movable[root] == 0 { continue; }
+        v := remap[simplified[q]] * st;
+        dx := mesh.positions[v] - plan.centroid[root * 4];
+        dy := mesh.positions[v + 1] - plan.centroid[root * 4 + 1];
+        dz := mesh.positions[v + 2] - plan.centroid[root * 4 + 2];
+        d2 := dx * dx + dy * dy + dz * dz;
+        moved = fmax(moved, d2.sqrt());
+    }
+    one: f32 = 1.0;
+    (plan.scale - one) * moved
+}
+
+fn preserve_area_apply<a, b>(mesh: (&a mut Mesh), simplified: (&b u64[]), remap: (&b u64[]), plan: &mut AreaPlan, bounds: (&a mut Bounds)) {
+    one: f32 = 1.0;
+    if !(plan.scale > one) { return (); }
+    st := mesh.stride;
+    plan.moved = u8[];
+    for _ in plan.canon.len() { plan.moved.push(0); }
+    for q in simplified.len() {
+        r := remap[simplified[q]];
+        sl := area_slot(&plan, r);
+        root := uf_find(&mut plan.parent, sl);
+        vr := r * st;
+        if (plan.movable[root] != 0) && (plan.moved[sl] == 0) {
+            plan.moved[sl] = 1;
+            for k in 3 {
+                ck := plan.centroid[root * 4 + k];
+                mesh.positions[vr + k] = ck + (mesh.positions[vr + k] - ck) * plan.scale;
+            }
+            dx := mesh.positions[vr] - bounds.center[0];
+            dy := mesh.positions[vr + 1] - bounds.center[1];
+            dz := mesh.positions[vr + 2] - bounds.center[2];
+            d2 := dx * dx + dy * dy + dz * dz;
+            bounds.radius = fmax(bounds.radius, d2.sqrt());
+        }
+        vi := simplified[q] * st;
+        for k in 3 { mesh.positions[vi + k] = mesh.positions[vr + k]; }
+    }
 }
 
 // dilateBorders: pushes unlocked open-border vertices of the simplified group outward (by the
@@ -668,16 +999,24 @@ pub fn build<a, b>(config: (&a Config), mesh: (&b mut Mesh)) -> Lod? {
             }
             target := u64(i64(count_f(merged.len() / 3) * config.simplify_ratio)) * 3;
             mut bounds = bounds_merge(&spheres);
-            s := simplify_group(&config, &mesh, &merged, &locks, target);
+            s := simplify_group(&config, &mesh, &merged, &locks, &remap, target);
             if count_f(s.indices.len()) > count_f(merged.len()) * config.simplify_threshold {
                 bounds.error = flt_max();
                 output_group(&mut lod, &config, &mesh, &clusters, first, size, &cluster_indices, &bounds, depth);
                 continue;
             }
-            bounds.error = fmax(bounds.error * config.simplify_error_merge_previous, s.error) + s.error * config.simplify_error_merge_additive;
+            mut error = s.error;
+            mut plan = empty_plan();
+            if config.simplify_preserve_area {
+                error = fmax(error, preserve_area_plan(&mesh, &merged, &s.indices, &locks, &remap, &mut plan));
+            }
+            bounds.error = fmax(bounds.error * config.simplify_error_merge_previous, error) + error * config.simplify_error_merge_additive;
             refined := output_group(&mut lod, &config, &mesh, &clusters, first, size, &cluster_indices, &bounds, depth);
             if config.simplify_dilate_borders {
                 dilate_borders(&mut mesh, &merged, &s.indices, &locks, &remap, &mut bounds, &mut dilate);
+            }
+            if config.simplify_preserve_area {
+                preserve_area_apply(&mut mesh, &s.indices, &remap, &mut plan, &mut bounds);
             }
             start := pending.len();
             clusterize(&mut pending, &mut pending_indices, &config, &mesh, &s.indices, refined);
