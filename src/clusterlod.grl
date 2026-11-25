@@ -230,7 +230,7 @@ fn clusterize<a, b, c>(clusters: (&a mut Work[]), cluster_indices: (&a mut u64[]
     for i in m.meshlets.len() {
         ml := &m.meshlets[i];
         mut verts = span(&m.vertices, ml.vertex_offset, ml.vertex_offset + ml.vertex_count);
-        mut tris = m.triangles[ml.triangle_offset: ml.triangle_offset + ml.triangle_count * 3].copy();
+        mut tris = m.triangles[ml.triangle_offset.. ml.triangle_offset + ml.triangle_count * 3].copy();
         if config.optimize_clusters {
             o := meshopt::optimize_meshlet_level(&verts, &tris, config.optimize_clusters_level);
             verts = o.vertices.copy();
