@@ -9,26 +9,26 @@ use io;
 fn read_all<a>(path: &a [u8]) -> u8[] {
     match fs::read(path) {
         d: u8[] => { return d; },
-        e: io::Error => { println("cannot read tests/meshlet_utils_expected.txt"); return u8[]; }
+        _ => { println("cannot read tests/meshlet_utils_expected.txt"); return u8[]; }
     }
 }
 fn number<a>(text: &a [u8]) -> u64 {
     mut v: u64 = 0;
-    mut neg = false;
+    mut neg := false;
     for i in text.len() {
         if text[i] == 45 {
             neg = true;
         } else {
-            v = v * 10 + (text[i] - 48);
+            v = v * 10 + (text[i].u64() - 48);
         }
     }
     return v;
 }
 fn signed<a>(text: &a [u8]) -> i64 {
     if text[0] == 45 {
-        return 0 - i64(number(&text[1.. text.len()]));
+        return 0 - number(&text[1.. text.len()]).i64();
     }
-    return i64(number(&text));
+    return number(&text).i64();
 }
 fn same<a, b>(x: &a [u8], y: &b [u8]) -> bool {
     if x.len() != y.len() {
@@ -41,10 +41,10 @@ fn same<a, b>(x: &a [u8], y: &b [u8]) -> bool {
     }
     return true;
 }
-fn bounds_ok<a>(b: (&a meshopt::Bounds), f: (&a u8[][])) -> bool {
+fn bounds_ok<a>(b: &a meshopt::Bounds, f: &a u8[][]) -> bool {
     floats := f32[b.center[0], b.center[1], b.center[2], b.radius, b.cone_apex[0], b.cone_apex[1], b.cone_apex[2], b.cone_axis[0], b.cone_axis[1], b.cone_axis[2], b.cone_cutoff];
     for i in 11 {
-        if f32_bits(floats[i]) != number(&f[i + 1]) {
+        if floats[i].exact_bits().u64() != number(&f[i + 1]) {
             return false;
         }
     }
@@ -61,19 +61,19 @@ fn main() -> u64 {
     text := read_all("tests/meshlet_utils_expected.txt");
     mut failures: u64 = 0;
     mut checks: u64 = 0;
-    mut pos = f32[];
-    mut cluster = u64[];
-    mut local_v = u64[];
-    mut local_t = u8[];
+    mut pos := f32[];
+    mut cluster := u64[];
+    mut local_v := u64[];
+    mut local_t := u8[];
     mut start: u64 = 0;
     for i in text.len() {
         if text[i] != 10 {
             continue;
         }
-        mut f = u8[][];
-        mut s = start;
+        mut f := u8[][];
+        mut s := start;
         while s < i {
-            mut e = s;
+            mut e := s;
             while (e < i) && (text[e] != 32) {
                 e += 1;
             }
@@ -85,7 +85,7 @@ fn main() -> u64 {
         if same(&tag, "pos") {
             pos = f32[];
             for k in number(&f[1]) * 4 {
-                pos.push(f32_from_bits(number(&f[k + 2])));
+                pos.push(f32::from_bits(number(&f[k + 2]).wrap_u32()));
             }
             continue;
         }
@@ -97,7 +97,7 @@ fn main() -> u64 {
             continue;
         }
         checks += 1;
-        mut ok = true;
+        mut ok := true;
         if same(&tag, "cbounds") {
             b := meshopt::compute_cluster_bounds(&cluster, &pos, 4);
             ok = bounds_ok(&b, &f);
@@ -111,7 +111,7 @@ fn main() -> u64 {
             }
             ok = ok && (r.triangles.len() == cluster.len());
             for k in r.triangles.len() {
-                ok = ok && (r.triangles[k] == number(&f[vc + 2 + k]));
+                ok = ok && (r.triangles[k].u64() == number(&f[vc + 2 + k]));
             }
             local_v = r.vertices.copy();
             local_t = r.triangles.copy();
@@ -125,7 +125,7 @@ fn main() -> u64 {
                 ok = ok && (r.vertices[k] == number(&f[k + 2]));
             }
             for k in r.triangles.len() {
-                ok = ok && (r.triangles[k] == number(&f[n + 2 + k]));
+                ok = ok && (r.triangles[k].u64() == number(&f[n + 2 + k]));
             }
         }
         if ok == false {

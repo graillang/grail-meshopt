@@ -50,9 +50,16 @@ with the above back Abundance's cluster LOD builder.
 
 ## Use
 
+`grail.toml` (Grail 0.4):
+
+```toml
+[dependencies]
+meshopt = { git = "https://github.com/sashaduke/grail-meshopt", rev = "COMMIT" }
 ```
-dep meshopt https://github.com/sashaduke/grail-meshopt
-```
+
+Grail 0.4.2's native backend computes wrong values here (its optimiser leaves the `0.0` operand of
+an `f32` comparison or operation unloaded; fixed on Grail main in d329fbda, after 0.4.2): build with
+a later compiler.
 
 Positions are flat `f32` arrays with a stride in floats (`4` for `float4` elements).
 

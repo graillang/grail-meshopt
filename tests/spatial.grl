@@ -1,5 +1,4 @@
 use meshopt;
-use collections;
 use fs;
 use io;
 
@@ -9,26 +8,26 @@ use io;
 fn read_all<a>(path: &a [u8]) -> u8[] {
     match fs::read(path) {
         d: u8[] => { return d; },
-        e: io::Error => { println("cannot read tests/spatial_expected.txt"); return u8[]; }
+        _ => { println("cannot read tests/spatial_expected.txt"); return u8[]; }
     }
 }
 fn number<a>(text: &a [u8]) -> u64 {
     mut v: u64 = 0;
-    mut neg = false;
+    mut neg := false;
     for i in text.len() {
         if text[i] == 45 {
             neg = true;
         } else {
-            v = v * 10 + (text[i] - 48);
+            v = v * 10 + (text[i].u64() - 48);
         }
     }
     return v;
 }
 fn signed<a>(text: &a [u8]) -> i64 {
     if text[0] == 45 {
-        return 0 - i64(number(&text[1.. text.len()]));
+        return 0 - number(&text[1.. text.len()]).i64();
     }
-    return i64(number(&text));
+    return number(&text).i64();
 }
 fn same<a, b>(x: &a [u8], y: &b [u8]) -> bool {
     if x.len() != y.len() {
@@ -45,17 +44,17 @@ fn main() -> u64 {
     text := read_all("tests/spatial_expected.txt");
     mut failures: u64 = 0;
     mut checks: u64 = 0;
-    mut pos = f32[];
+    mut pos := f32[];
     mut count: u64 = 0;
     mut start: u64 = 0;
     for i in text.len() {
         if text[i] != 10 {
             continue;
         }
-        mut f = u8[][];
-        mut s = start;
+        mut f := u8[][];
+        mut s := start;
         while s < i {
-            mut e = s;
+            mut e := s;
             while (e < i) && (text[e] != 32) {
                 e += 1;
             }
@@ -68,18 +67,18 @@ fn main() -> u64 {
             count = number(&f[1]);
             pos = f32[];
             for k in count * 4 {
-                pos.push(f32_from_bits(number(&f[k + 2])));
+                pos.push(f32::from_bits(number(&f[k + 2]).wrap_u32()));
             }
             continue;
         }
         checks += 1;
-        mut got = u64[];
+        mut got := u64[];
         if same(&tag, "sort") {
             got = meshopt::spatial_sort_remap(&pos, count, 4);
         } else {
             got = meshopt::spatial_cluster_points(&pos, count, 4, number(&f[1]));
         }
-        mut ok = got.len() == count;
+        mut ok := got.len() == count;
         for k in count {
             if ok && (got[k] != number(&f[k + 2])) {
                 ok = false;

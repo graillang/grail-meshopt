@@ -1,5 +1,4 @@
 use meshopt;
-use collections;
 use fs;
 use io;
 
@@ -10,26 +9,26 @@ use io;
 fn read_all<a>(path: &a [u8]) -> u8[] {
     match fs::read(path) {
         d: u8[] => { return d; },
-        e: io::Error => { println("cannot read tests/simplify_quadrics_expected.txt"); return u8[]; }
+        _ => { println("cannot read tests/simplify_quadrics_expected.txt"); return u8[]; }
     }
 }
 fn number<a>(text: &a [u8]) -> u64 {
     mut v: u64 = 0;
-    mut neg = false;
+    mut neg := false;
     for i in text.len() {
         if text[i] == 45 {
             neg = true;
         } else {
-            v = v * 10 + (text[i] - 48);
+            v = v * 10 + (text[i].u64() - 48);
         }
     }
     return v;
 }
 fn signed<a>(text: &a [u8]) -> i64 {
     if text[0] == 45 {
-        return 0 - i64(number(&text[1.. text.len()]));
+        return 0 - number(&text[1.. text.len()]).i64();
     }
-    return i64(number(&text));
+    return number(&text).i64();
 }
 fn same<a, b>(x: &a [u8], y: &b [u8]) -> bool {
     if x.len() != y.len() {
@@ -42,10 +41,10 @@ fn same<a, b>(x: &a [u8], y: &b [u8]) -> bool {
     }
     return true;
 }
-fn check_bits<a, b>(name: string, got: (&a f32[]), f: (&b u8[][]), at: u64) -> bool {
+fn check_bits<a, b>(name: string, got: &a f32[], f: &b u8[][], at: u64) -> bool {
     for i in got.len() {
-        if f32_bits(got[i]) != number(&f[at + i]) {
-            println("FAIL {}[{}]: {} want {}", name, i, f32_bits(got[i]), number(&f[at + i]));
+        if got[i].exact_bits().u64() != number(&f[at + i]) {
+            println("FAIL {}[{}]: {} want {}", name, i, got[i].exact_bits().u64(), number(&f[at + i]));
             return false;
         }
     }
@@ -56,19 +55,19 @@ fn main() -> u64 {
     text := read_all("tests/simplify_quadrics_expected.txt");
     mut failures: u64 = 0;
     mut checks: u64 = 0;
-    mut pos = f32[];
+    mut pos := f32[];
     mut count: u64 = 0;
-    mut idx = u64[];
-    mut lock = u8[];
+    mut idx := u64[];
+    mut lock := u8[];
     mut start: u64 = 0;
     for i in text.len() {
         if text[i] != 10 {
             continue;
         }
-        mut f = u8[][];
-        mut s = start;
+        mut f := u8[][];
+        mut s := start;
         while s < i {
-            mut e = s;
+            mut e := s;
             while (e < i) && (text[e] != 32) {
                 e += 1;
             }
@@ -81,7 +80,7 @@ fn main() -> u64 {
             count = number(&f[1]);
             pos = f32[];
             for k in count * 4 {
-                pos.push(f32_from_bits(number(&f[k + 2])));
+                pos.push(f32::from_bits(number(&f[k + 2]).wrap_u32()));
             }
             continue;
         }
@@ -102,17 +101,17 @@ fn main() -> u64 {
         checks += 1;
         options := number(&f[1]);
         n := number(&f[2]);
-        mut attrs = f32[];
+        mut attrs := f32[];
         for v in count {
             for k in 3 {
-                tenth: f32 := 0.1;
-                attrs.push(f32(i64((v * 7 + k * 3) % 11)) * tenth);
+                tenth: f32 = 0.1;
+                attrs.push(((v * 7 + k * 3) % 11).i64().f32() * tenth);
             }
         }
         weights := f32[0.5, 0.0, 2.0];
         p := meshopt::simplify_prepare(&idx, &pos, count, 4, &lock, options);
         q := meshopt::fill_quadrics(&p, &pos, 4, &attrs, 3, &weights, &lock, options);
-        mut ok = (p.vertex_count == n) && (f32_bits(q.scale) == number(&f[3]));
+        mut ok := (p.vertex_count == n) && (q.scale.exact_bits().u64() == number(&f[3]));
         ok = ok && check_bits("vertex", &q.vertex, &f, 4);
         ok = ok && check_bits("attribute", &q.attribute, &f, 4 + n * 11);
         ok = ok && check_bits("gradient", &q.gradients, &f, 4 + n * 22);

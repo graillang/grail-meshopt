@@ -1,5 +1,4 @@
 use meshopt;
-use collections;
 use fs;
 use io;
 
@@ -11,26 +10,26 @@ use io;
 fn read_all<a>(path: &a [u8]) -> u8[] {
     match fs::read(path) {
         d: u8[] => { return d; },
-        e: io::Error => { println("cannot read tests/basics_expected.txt"); return u8[]; }
+        _ => { println("cannot read tests/basics_expected.txt"); return u8[]; }
     }
 }
 fn number<a>(text: &a [u8]) -> u64 {
     mut v: u64 = 0;
-    mut neg = false;
+    mut neg := false;
     for i in text.len() {
         if text[i] == 45 {
             neg = true;
         } else {
-            v = v * 10 + (text[i] - 48);
+            v = v * 10 + (text[i].u64() - 48);
         }
     }
     return v;
 }
 fn signed<a>(text: &a [u8]) -> i64 {
     if text[0] == 45 {
-        return 0 - i64(number(&text[1.. text.len()]));
+        return 0 - number(&text[1.. text.len()]).i64();
     }
-    return i64(number(&text));
+    return number(&text).i64();
 }
 fn same<a, b>(x: &a [u8], y: &b [u8]) -> bool {
     if x.len() != y.len() {
@@ -43,10 +42,10 @@ fn same<a, b>(x: &a [u8], y: &b [u8]) -> bool {
     }
     return true;
 }
-fn bounds_ok<a>(b: (&a meshopt::Bounds), f: (&a u8[][])) -> bool {
+fn bounds_ok<a>(b: &a meshopt::Bounds, f: &a u8[][]) -> bool {
     floats := f32[b.center[0], b.center[1], b.center[2], b.radius, b.cone_apex[0], b.cone_apex[1], b.cone_apex[2], b.cone_axis[0], b.cone_axis[1], b.cone_axis[2], b.cone_cutoff];
     for i in 11 {
-        if f32_bits(floats[i]) != number(&f[i + 1]) {
+        if floats[i].exact_bits().u64() != number(&f[i + 1]) {
             return false;
         }
     }
@@ -63,22 +62,22 @@ fn main() -> u64 {
     text := read_all("tests/basics_expected.txt");
     mut failures: u64 = 0;
     mut checks: u64 = 0;
-    mut pos = f32[];
-    mut idx = u64[];
-    mut attr = u8[];
+    mut pos := f32[];
+    mut idx := u64[];
+    mut attr := u8[];
     mut count: u64 = 0;
-    mut mv = u64[];
-    mut mt = u8[];
+    mut mv := u64[];
+    mut mt := u8[];
     mut tc: u64 = 0;
     mut start: u64 = 0;
     for i in text.len() {
         if text[i] != 10 {
             continue;
         }
-        mut f = u8[][];
-        mut s = start;
+        mut f := u8[][];
+        mut s := start;
         while s < i {
-            mut e = s;
+            mut e := s;
             while (e < i) && (text[e] != 32) {
                 e += 1;
             }
@@ -91,7 +90,7 @@ fn main() -> u64 {
             count = number(&f[1]);
             pos = f32[];
             for k in count * 4 {
-                pos.push(f32_from_bits(number(&f[k + 2])));
+                pos.push(f32::from_bits(number(&f[k + 2]).wrap_u32()));
             }
             continue;
         }
@@ -123,7 +122,7 @@ fn main() -> u64 {
             continue;
         }
         checks += 1;
-        mut ok = true;
+        mut ok := true;
         if same(&tag, "posremap") {
             r := meshopt::generate_position_remap(&pos, count, 4);
             for k in count {
@@ -133,14 +132,14 @@ fn main() -> u64 {
             }
         }
         if same(&tag, "vremap") {
-            mut pbytes = u8[];
+            mut pbytes := u8[];
             for k in pos.len() {
-                b := f32_bits(pos[k]);
+                b := pos[k].exact_bits().u64();
                 for j in 4 {
                     pbytes.push((b >> (j * 8)) & 255);
                 }
             }
-            mut streams = collections::new<meshopt::Stream>();
+            mut streams := meshopt::Stream[];
             streams.push(meshopt::Stream { data: pbytes, size: 12, stride: 16 });
             streams.push(meshopt::Stream { data: attr.copy(), size: 5, stride: 6 });
             r := meshopt::generate_vertex_remap_multi(&idx, idx.len(), count, &streams);
@@ -159,11 +158,11 @@ fn main() -> u64 {
             ok = bounds_ok(&b, &f);
         }
         if same(&tag, "spheres") {
-            mut radii = f32[];
+            mut radii := f32[];
             for k in count * 4 {
                 radii.push(pos[k]);
             }
-            mut shifted = f32[];
+            mut shifted := f32[];
             for k in count * 4 - 3 {
                 shifted.push(pos[k + 3]);
             }

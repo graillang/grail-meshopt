@@ -6,21 +6,21 @@ use hashmap;
 // builds it. Positions are flat f32 arrays with a stride in floats.
 
 pub struct Bounds {
-    center: f32[],
-    radius: f32,
-    cone_apex: f32[],
-    cone_axis: f32[],
-    cone_cutoff: f32,
-    cone_axis_s8: i64[],
-    cone_cutoff_s8: i64
+    pub center: f32[],
+    pub radius: f32,
+    pub cone_apex: f32[],
+    pub cone_axis: f32[],
+    pub cone_cutoff: f32,
+    pub cone_axis_s8: i64[],
+    pub cone_cutoff_s8: i64
 }
 
 // A vertex attribute stream for generate_vertex_remap_multi: `size` bytes per vertex, `stride`
 // bytes apart.
 pub struct Stream {
-    data: u8[],
-    size: u64,
-    stride: u64
+    pub data: u8[],
+    pub size: u64,
+    pub stride: u64
 }
 
 fn empty_bounds() -> Bounds {
@@ -30,14 +30,14 @@ fn empty_bounds() -> Bounds {
 // ---- remaps ----
 
 // Position key that compares like C floats: -0 and +0 are equal; NaN equals nothing.
-fn position_key<a>(p: (&a f32[]), at: u64) -> u8[]? {
-    mut key = u8[];
+fn position_key<a>(p: &a f32[], at: u64) -> u8[]? {
+    mut key := u8[];
     for c in 3 {
         v := p[at + c];
         if v != v {
             return None;
         }
-        mut b = f32_bits(v);
+        mut b := v.exact_bits().u64();
         if v == 0.0 {
             b = 0;
         }
@@ -49,15 +49,15 @@ fn position_key<a>(p: (&a f32[]), at: u64) -> u8[]? {
 }
 
 // For each vertex, the first vertex with an identical position (meshopt_generatePositionRemap).
-pub fn generate_position_remap<a>(positions: (&a f32[]), vertex_count: u64, stride: u64) -> u64[] {
-    mut first = [u8[]: u64]();
-    mut out = u64[];
+pub fn generate_position_remap<a>(positions: &a f32[], vertex_count: u64, stride: u64) -> u64[] {
+    mut first := [u8[]: u64]();
+    mut out := u64[];
     for i in vertex_count {
         match position_key(&positions, i * stride) {
             Some(key) => {
                 match first.get(&key) {
                     Some(j) => {
-                        out.push(*j);
+                        out.push(j.*);
                     },
                     None => {
                         first.insert(key, i);
@@ -74,22 +74,22 @@ pub fn generate_position_remap<a>(positions: (&a f32[]), vertex_count: u64, stri
 // meshopt_generateVertexRemapMulti: remap[v] numbers unique vertices (byte-identical in every
 // stream) in order of first use by `indices` (or 0..vertex_count when indices is empty and
 // index_count == vertex_count); unused vertices map to 4294967295. Returns (remap, unique count).
-pub fn generate_vertex_remap_multi<a, b>(indices: (&a u64[]), index_count: u64, vertex_count: u64, streams: (&b Stream[])) -> u64[] {
-    mut remap = u64[];
+pub fn generate_vertex_remap_multi<a, b>(indices: &a u64[], index_count: u64, vertex_count: u64, streams: &b Stream[]) -> u64[] {
+    mut remap := u64[];
     for i in vertex_count {
         remap.push(4294967295);
     }
-    mut seen = [u8[]: u64]();
+    mut seen := [u8[]: u64]();
     mut next: u64 = 0;
     for i in index_count {
-        mut index = i;
+        mut index := i;
         if indices.len() != 0 {
             index = indices[i];
         }
         if remap[index] != 4294967295 {
             continue;
         }
-        mut key = u8[];
+        mut key := u8[];
         for s in streams.len() {
             st := &streams[s];
             base := index * st.stride;
@@ -99,7 +99,7 @@ pub fn generate_vertex_remap_multi<a, b>(indices: (&a u64[]), index_count: u64, 
         }
         match seen.get(&key) {
             Some(r) => {
-                remap[index] = *r;
+                remap[index] = r.*;
             },
             None => {
                 seen.insert(key, next);
@@ -115,7 +115,7 @@ pub fn generate_vertex_remap_multi<a, b>(indices: (&a u64[]), index_count: u64, 
 // ---- bounds ----
 
 fn axis_value(axis: u64, c: u64) -> f32 {
-    k: f32 := 0.57735026;
+    k: f32 = 0.57735026;
     if axis < 3 {
         if axis == c {
             return 1.0;
@@ -143,20 +143,20 @@ struct Selection {
     count: u64
 }
 
-fn bounding_sphere<a, b, c>(p: (&a f32[]), ps: u64, r: (&b f32[]), rs: u64, axis_count: u64, sel: (&c Selection)) -> f32[] {
+fn bounding_sphere<a, b, c>(p: &a f32[], ps: u64, r: &b f32[], rs: u64, axis_count: u64, sel: &c Selection) -> f32[] {
     indices := &sel.indices;
     count := sel.count;
-    flt_max: f32 := 340282346638528859811704183484516925440.0;
-    mut pmin = u64[0, 0, 0, 0, 0, 0, 0];
-    mut pmax = u64[0, 0, 0, 0, 0, 0, 0];
-    mut tmin = f32[];
-    mut tmax = f32[];
+    flt_max: f32 = 340282346638528859811704183484516925440.0;
+    mut pmin := u64[0, 0, 0, 0, 0, 0, 0];
+    mut pmax := u64[0, 0, 0, 0, 0, 0, 0];
+    mut tmin := f32[];
+    mut tmax := f32[];
     for a in 7 {
         tmin.push(flt_max);
         tmax.push(0.0 - flt_max);
     }
     for i in count {
-        mut v = i;
+        mut v := i;
         if indices.len() != 0 {
             v = indices[i];
         }
@@ -165,7 +165,7 @@ fn bounding_sphere<a, b, c>(p: (&a f32[]), ps: u64, r: (&b f32[]), rs: u64, axis
         z := p[v * ps + 2];
         rad := r[v * rs];
         for a in axis_count {
-            tp: f32 := axis_value(a, 0) * x + axis_value(a, 1) * y + axis_value(a, 2) * z;
+            tp: f32 = axis_value(a, 0) * x + axis_value(a, 1) * y + axis_value(a, 2) * z;
             tpmin := tp - rad;
             tpmax := tp + rad;
             if tpmin < tmin[a] {
@@ -188,8 +188,8 @@ fn bounding_sphere<a, b, c>(p: (&a f32[]), ps: u64, r: (&b f32[]), rs: u64, axis
         dx := p[i2] - p[i1];
         dy := p[i2 + 1] - p[i1 + 1];
         dz := p[i2 + 2] - p[i1 + 2];
-        d2: f32 := dx * dx + dy * dy + dz * dz;
-        dr: f32 := d2.sqrt() + r1 + r2;
+        d2: f32 = dx * dx + dy * dy + dz * dz;
+        dr: f32 = d2.sqrt() + r1 + r2;
         if dr > paxisdr {
             paxisdr = dr;
             paxis = a;
@@ -202,20 +202,20 @@ fn bounding_sphere<a, b, c>(p: (&a f32[]), ps: u64, r: (&b f32[]), rs: u64, axis
     dx := p[i2] - p[i1];
     dy := p[i2 + 1] - p[i1 + 1];
     dz := p[i2 + 2] - p[i1 + 2];
-    sq: f32 := dx * dx + dy * dy + dz * dz;
-    paxisd: f32 := sq.sqrt();
+    sq: f32 = dx * dx + dy * dy + dz * dz;
+    paxisd: f32 = sq.sqrt();
     mut paxisk: f32 = 0.0;
     if paxisd > 0.0 {
-        two: f32 := 2.0;
+        two: f32 = 2.0;
         paxisk = (paxisd + r2 - r1) / (two * paxisd);
     }
     mut cx: f32 = p[i1] + (p[i2] - p[i1]) * paxisk;
     mut cy: f32 = p[i1 + 1] + (p[i2 + 1] - p[i1 + 1]) * paxisk;
     mut cz: f32 = p[i1 + 2] + (p[i2 + 2] - p[i1 + 2]) * paxisk;
-    half: f32 := 2.0;
+    half: f32 = 2.0;
     mut radius: f32 = paxisdr / half;
     for i in count {
-        mut v = i;
+        mut v := i;
         if indices.len() != 0 {
             v = indices[i];
         }
@@ -226,12 +226,12 @@ fn bounding_sphere<a, b, c>(p: (&a f32[]), ps: u64, r: (&b f32[]), rs: u64, axis
         ex := x - cx;
         ey := y - cy;
         ez := z - cz;
-        d2: f32 := ex * ex + ey * ey + ez * ez;
-        d: f32 := d2.sqrt();
+        d2: f32 = ex * ex + ey * ey + ez * ez;
+        d: f32 = d2.sqrt();
         if d + rad > radius {
             mut k: f32 = 0.0;
             if d > 0.0 {
-                two: f32 := 2.0;
+                two: f32 = 2.0;
                 k = (d + rad - radius) / (two * d);
             }
             cx += k * (x - cx);
@@ -245,14 +245,14 @@ fn bounding_sphere<a, b, c>(p: (&a f32[]), ps: u64, r: (&b f32[]), rs: u64, axis
 
 // meshopt_computeSphereBounds: radii empty for points (radius 0), otherwise radius of element i at
 // radii[i * radii_stride].
-pub fn compute_sphere_bounds<a, b>(positions: (&a f32[]), count: u64, stride: u64, radii: (&b f32[]), radii_stride: u64) -> Bounds {
-    mut b = empty_bounds();
+pub fn compute_sphere_bounds<a, b>(positions: &a f32[], count: u64, stride: u64, radii: &b f32[], radii_stride: u64) -> Bounds {
+    mut b := empty_bounds();
     if count == 0 {
         return b;
     }
     zero := f32[0.0];
     all := Selection { indices: u64[], count: count };
-    mut s = f32[];
+    mut s := f32[];
     if radii.len() == 0 {
         s = bounding_sphere(&positions, stride, &zero, 0, 7, &all);
     } else {
@@ -264,23 +264,23 @@ pub fn compute_sphere_bounds<a, b>(positions: (&a f32[]), count: u64, stride: u6
 }
 
 fn quantize_snorm(v: f32, n: u64) -> i64 {
-    scale: f32 := f32(i64(1 << (n - 1)) - 1);
+    scale: f32 = ((1 << (n - 1)).i64() - 1).f32();
     mut round: f32 = 0.5;
     if (v >= 0.0) == false {
         round = 0.0 - round;
     }
-    mut x = v;
+    mut x := v;
     if (x >= -1.0) == false {
         x = -1.0;
     }
     if (x <= 1.0) == false {
         x = 1.0;
     }
-    return i64(x * scale + round);
+    return (x * scale + round).i64();
 }
 
-fn cluster_bounds<a, b, c>(indices: (&a u64[]), corners: (&b u64[]), positions: (&c f32[]), stride: u64) -> Bounds {
-    mut normals = f32[];
+fn cluster_bounds<a, b, c>(indices: &a u64[], corners: &b u64[], positions: &c f32[], stride: u64) -> Bounds {
+    mut normals := f32[];
     mut triangles: u64 = 0;
     mut i: u64 = 0;
     while i < indices.len() {
@@ -297,8 +297,8 @@ fn cluster_bounds<a, b, c>(indices: (&a u64[]), corners: (&b u64[]), positions: 
         mut nx: f32 = p10y * p20z - p10z * p20y;
         mut ny: f32 = p10z * p20x - p10x * p20z;
         mut nz: f32 = p10x * p20y - p10y * p20x;
-        sq: f32 := nx * nx + ny * ny + nz * nz;
-        area: f32 := sq.sqrt();
+        sq: f32 = nx * nx + ny * ny + nz * nz;
+        area: f32 = sq.sqrt();
         if area == 0.0 {
             continue;
         }
@@ -308,11 +308,11 @@ fn cluster_bounds<a, b, c>(indices: (&a u64[]), corners: (&b u64[]), positions: 
         normals.push(nx);
         normals.push(ny);
         normals.push(nz);
-        w: f32 := nx * positions[a] + ny * positions[a + 1] + nz * positions[a + 2];
+        w: f32 = nx * positions[a] + ny * positions[a + 1] + nz * positions[a + 2];
         normals.push(0.0 - w);
         triangles += 1;
     }
-    mut bounds = empty_bounds();
+    mut bounds := empty_bounds();
     if triangles == 0 {
         return bounds;
     }
@@ -324,11 +324,11 @@ fn cluster_bounds<a, b, c>(indices: (&a u64[]), corners: (&b u64[]), positions: 
     mut ax: f32 = nsphere[0];
     mut ay: f32 = nsphere[1];
     mut az: f32 = nsphere[2];
-    al2: f32 := ax * ax + ay * ay + az * az;
-    axislength: f32 := al2.sqrt();
+    al2: f32 = ax * ax + ay * ay + az * az;
+    axislength: f32 = al2.sqrt();
     mut inv: f32 = 0.0;
     if axislength != 0.0 {
-        one: f32 := 1.0;
+        one: f32 = 1.0;
         inv = one / axislength;
     }
     ax = ax * inv;
@@ -336,14 +336,14 @@ fn cluster_bounds<a, b, c>(indices: (&a u64[]), corners: (&b u64[]), positions: 
     az = az * inv;
     mut mindp: f32 = 1.0;
     for t in triangles {
-        dp: f32 := normals[t * 4] * ax + normals[t * 4 + 1] * ay + normals[t * 4 + 2] * az;
+        dp: f32 = normals[t * 4] * ax + normals[t * 4 + 1] * ay + normals[t * 4 + 2] * az;
         if dp < mindp {
             mindp = dp;
         }
     }
     bounds.center = f32[psphere[0], psphere[1], psphere[2]];
     bounds.radius = psphere[3];
-    cutoff_min: f32 := 0.1;
+    cutoff_min: f32 = 0.1;
     if mindp <= cutoff_min {
         bounds.cone_cutoff = 1.0;
         bounds.cone_cutoff_s8 = 127;
@@ -351,28 +351,28 @@ fn cluster_bounds<a, b, c>(indices: (&a u64[]), corners: (&b u64[]), positions: 
     }
     mut maxt: f32 = 0.0;
     for t in triangles {
-        dc: f32 := psphere[0] * normals[t * 4] + psphere[1] * normals[t * 4 + 1] + psphere[2] * normals[t * 4 + 2] + normals[t * 4 + 3];
-        dn: f32 := ax * normals[t * 4] + ay * normals[t * 4 + 1] + az * normals[t * 4 + 2];
-        tt: f32 := dc / dn;
+        dc: f32 = psphere[0] * normals[t * 4] + psphere[1] * normals[t * 4 + 1] + psphere[2] * normals[t * 4 + 2] + normals[t * 4 + 3];
+        dn: f32 = ax * normals[t * 4] + ay * normals[t * 4 + 1] + az * normals[t * 4 + 2];
+        tt: f32 = dc / dn;
         if tt > maxt {
             maxt = tt;
         }
     }
     bounds.cone_apex = f32[psphere[0] - ax * maxt, psphere[1] - ay * maxt, psphere[2] - az * maxt];
     bounds.cone_axis = f32[ax, ay, az];
-    one: f32 := 1.0;
-    cc: f32 := one - mindp * mindp;
-    cutoff: f32 := cc.sqrt();
+    one: f32 = 1.0;
+    cc: f32 = one - mindp * mindp;
+    cutoff: f32 = cc.sqrt();
     bounds.cone_cutoff = cutoff;
     q0 := quantize_snorm(ax, 8);
     q1 := quantize_snorm(ay, 8);
     q2 := quantize_snorm(az, 8);
     bounds.cone_axis_s8 = i64[q0, q1, q2];
-    s127: f32 := 127.0;
-    e0: f32 := (f32(q0) / s127 - ax).abs();
-    e1: f32 := (f32(q1) / s127 - ay).abs();
-    e2: f32 := (f32(q2) / s127 - az).abs();
-    q := i64(s127 * (cutoff + e0 + e1 + e2) + one);
+    s127: f32 = 127.0;
+    e0: f32 = (q0.f32() / s127 - ax).abs();
+    e1: f32 = (q1.f32() / s127 - ay).abs();
+    e2: f32 = (q2.f32() / s127 - az).abs();
+    q := (s127 * (cutoff + e0 + e1 + e2) + one).i64();
     if 127 < q {
         bounds.cone_cutoff_s8 = 127;
     } else {
@@ -382,17 +382,17 @@ fn cluster_bounds<a, b, c>(indices: (&a u64[]), corners: (&b u64[]), positions: 
 }
 
 // meshopt_computeMeshletBounds: meshlet-local vertices and triangles (byte indices into vertices).
-pub fn compute_meshlet_bounds<a, b, c>(vertices: (&a u64[]), triangles: (&b u8[]), triangle_count: u64, positions: (&c f32[]), stride: u64) -> Bounds {
-    mut indices = u64[];
+pub fn compute_meshlet_bounds<a, b, c>(vertices: &a u64[], triangles: &b u8[], triangle_count: u64, positions: &c f32[], stride: u64) -> Bounds {
+    mut indices := u64[];
     mut corner_count: u64 = 0;
     for i in triangle_count * 3 {
-        t := triangles[i];
+        t := triangles[i].u64();
         indices.push(vertices[t]);
         if corner_count <= t {
             corner_count = t + 1;
         }
     }
-    mut corners = u64[];
+    mut corners := u64[];
     for i in corner_count {
         corners.push(vertices[i]);
     }
@@ -402,21 +402,21 @@ pub fn compute_meshlet_bounds<a, b, c>(vertices: (&a u64[]), triangles: (&b u8[]
 // ---- meshlets: meshopt_buildMeshletsSpatial ----
 
 pub struct Meshlet {
-    vertex_offset: u64,
-    triangle_offset: u64,
-    vertex_count: u64,
-    triangle_count: u64
+    pub vertex_offset: u64,
+    pub triangle_offset: u64,
+    pub vertex_count: u64,
+    pub triangle_count: u64
 }
 
 // Meshlets plus the shared vertex and triangle arrays they index (trimmed to what is used).
 pub struct Meshlets {
-    meshlets: Meshlet[],
-    vertices: u64[],
-    triangles: u8[]
+    pub meshlets: Meshlet[],
+    pub vertices: u64[],
+    pub triangles: u8[]
 }
 
 fn zeros_u8(n: u64) -> u8[] {
-    mut out = u8[];
+    mut out := u8[];
     for i in n {
         out.push(0);
     }
@@ -450,12 +450,12 @@ struct Bvh {
 }
 
 fn flt_max() -> f32 {
-    m: f32 := 340282346638528859811704183484516925440.0;
+    m: f32 = 340282346638528859811704183484516925440.0;
     return m;
 }
 
 // bvhCountVertices over axis k's order[base .. base+count]; per-prefix counts into `out` if asked.
-fn count_vertices<a, b>(s: (&a mut Bvh), k: u64, base: u64, count: u64, out: (&b mut u64[]), want: bool) -> u64 {
+fn count_vertices<a, b>(s: &a mut Bvh, k: u64, base: u64, count: u64, out: &b mut u64[], want: bool) -> u64 {
     mut used_vertices: u64 = 0;
     off := k * s.face_count + base;
     for i in count {
@@ -488,19 +488,19 @@ fn count_vertices<a, b>(s: (&a mut Bvh), k: u64, base: u64, count: u64, out: (&b
     return used_vertices;
 }
 
-fn pack_leaf<a>(s: (&a mut Bvh), base: u64, count: u64) -> unit {
+fn pack_leaf<a>(s: &a mut Bvh, base: u64, count: u64) {
     s.boundary[base] = 1;
     for i in count - 1 {
         s.boundary[base + 1 + i] = 0;
     }
-    return ();
+    return;
 }
 
-fn pack_tail<a>(s: (&a mut Bvh), base: u64, count: u64) -> unit {
+fn pack_tail<a>(s: &a mut Bvh, base: u64, count: u64) {
     mut i: u64 = 0;
-    mut none = u64[];
+    mut none := u64[];
     while i < count {
-        mut chunk = count - i;
+        mut chunk := count - i;
         if i + s.max_triangles <= count {
             chunk = s.max_triangles;
         }
@@ -513,7 +513,7 @@ fn pack_tail<a>(s: (&a mut Bvh), base: u64, count: u64) -> unit {
         pack_leaf(&mut s, base + i, third);
         i += third;
     }
-    return ();
+    return;
 }
 
 fn divisible(count: u64, min: u64, max: u64) -> bool {
@@ -524,14 +524,14 @@ fn divisible(count: u64, min: u64, max: u64) -> bool {
 }
 
 // Running surface areas from the left (areas[0..count]) and from the right (areas[count..2count]).
-fn compute_area<a>(s: (&a Bvh), k: u64, base: u64, count: u64) -> f32[] {
+fn compute_area<a>(s: &a Bvh, k: u64, base: u64, count: u64) -> f32[] {
     big := flt_max();
-    mut lmin = f32[big, big, big];
-    mut lmax = f32[0.0 - big, 0.0 - big, 0.0 - big];
-    mut rmin = f32[big, big, big];
-    mut rmax = f32[0.0 - big, 0.0 - big, 0.0 - big];
-    mut left = f32[];
-    mut right = f32[];
+    mut lmin := f32[big, big, big];
+    mut lmax := f32[0.0 - big, 0.0 - big, 0.0 - big];
+    mut rmin := f32[big, big, big];
+    mut rmax := f32[0.0 - big, 0.0 - big, 0.0 - big];
+    mut left := f32[];
+    mut right := f32[];
     off := k * s.face_count + base;
     for i in count {
         fl := s.axes[off + i];
@@ -557,12 +557,12 @@ fn compute_area<a>(s: (&a Bvh), k: u64, base: u64, count: u64) -> f32[] {
         sx := lmax[0] - lmin[0];
         sy := lmax[1] - lmin[1];
         sz := lmax[2] - lmin[2];
-        la: f32 := sx * sy + sy * sz + sz * sx;
+        la: f32 = sx * sy + sy * sz + sz * sx;
         left.push(la);
         tx := rmax[0] - rmin[0];
         ty := rmax[1] - rmin[1];
         tz := rmax[2] - rmin[2];
-        ra: f32 := tx * ty + ty * tz + tz * tx;
+        ra: f32 = tx * ty + ty * tz + tz * tx;
         right.push(ra);
     }
     for i in count {
@@ -577,17 +577,17 @@ struct Pivot {
     cost: f32
 }
 
-fn pivot<a, b>(areas: (&a f32[]), vertices: (&b u64[]), count: u64, step: u64, min: u64, max: u64, fill: f32, maxfill: u64) -> Pivot {
+fn pivot<a, b>(areas: &a f32[], vertices: &b u64[], count: u64, step: u64, min: u64, max: u64, fill: f32, maxfill: u64) -> Pivot {
     aligned := (count >= min * 2) && divisible(count, min, max);
-    mut end = count - 1;
+    mut end := count - 1;
     if aligned {
         end = count - min;
     }
-    one: f32 := 1.0;
-    rmaxfill: f32 := one / f32(i64(maxfill));
+    one: f32 = 1.0;
+    rmaxfill: f32 = one / maxfill.i64().f32();
     mut bestsplit: u64 = 0;
     mut bestcost: f32 = flt_max();
-    mut i = min - 1;
+    mut i := min - 1;
     while i < end {
         lsplit := i + 1;
         rsplit := count - (i + 1);
@@ -597,20 +597,20 @@ fn pivot<a, b>(areas: (&a f32[]), vertices: (&b u64[]), count: u64, step: u64, m
         }
         larea := areas[i];
         rarea := areas[(count - 1 - (i + 1)) + count];
-        mut cost: f32 = larea * f32(i64(lsplit)) + rarea * f32(i64(rsplit));
+        mut cost: f32 = larea * lsplit.i64().f32() + rarea * rsplit.i64().f32();
         if cost > bestcost {
             i += step;
             continue;
         }
-        mut lfill = lsplit;
-        mut rfill = rsplit;
+        mut lfill := lsplit;
+        mut rfill := rsplit;
         if vertices.len() != 0 {
             lfill = vertices[i];
             rfill = vertices[i];
         }
-        lrest := i64(f32(i64(lfill + maxfill - 1)) * rmaxfill) * i64(maxfill) - i64(lfill);
-        rrest := i64(f32(i64(rfill + maxfill - 1)) * rmaxfill) * i64(maxfill) - i64(rfill);
-        cost += fill * (f32(lrest) * larea + f32(rrest) * rarea);
+        lrest := ((lfill + maxfill - 1).i64().f32() * rmaxfill).i64() * maxfill.i64() - lfill.i64();
+        rrest := ((rfill + maxfill - 1).i64().f32() * rmaxfill).i64() * maxfill.i64() - rfill.i64();
+        cost += fill * (lrest.f32() * larea + rrest.f32() * rarea);
         if cost < bestcost {
             bestcost = cost;
             bestsplit = i + 1;
@@ -620,21 +620,21 @@ fn pivot<a, b>(areas: (&a f32[]), vertices: (&b u64[]), count: u64, step: u64, m
     return Pivot { split: bestsplit, cost: bestcost };
 }
 
-fn bvh_split<a>(s: (&a mut Bvh), base: u64, count: u64, depth: u64) -> unit {
-    mut none = u64[];
+fn bvh_split<a>(s: &a mut Bvh, base: u64, count: u64, depth: u64) {
+    mut none := u64[];
     if (count <= s.max_triangles) && (count_vertices(&mut s, 0, base, count, &mut none, false) <= s.max_vertices) {
         pack_leaf(&mut s, base, count);
-        return ();
+        return;
     }
     mut step: u64 = 1;
     if (s.min_triangles == s.max_triangles) && (count > s.max_triangles) {
         step = s.max_triangles;
     }
-    mut mint = s.min_triangles;
+    mut mint := s.min_triangles;
     if (count <= s.max_triangles) && (s.max_vertices / 3 < s.min_triangles) {
         mint = s.max_vertices / 3;
     }
-    mut maxfill = s.max_triangles;
+    mut maxfill := s.max_triangles;
     if count <= s.max_triangles {
         maxfill = s.max_vertices;
     }
@@ -643,7 +643,7 @@ fn bvh_split<a>(s: (&a mut Bvh), base: u64, count: u64, depth: u64) -> unit {
     mut bestcost: f32 = flt_max();
     for k in 3 {
         areas := compute_area(&s, k, base, count);
-        mut vertices = u64[];
+        mut vertices := u64[];
         if count <= s.max_triangles {
             count_vertices(&mut s, k, base, count, &mut vertices, true);
         }
@@ -656,7 +656,7 @@ fn bvh_split<a>(s: (&a mut Bvh), base: u64, count: u64, depth: u64) -> unit {
     }
     if (bestk == 3) || (50 <= depth) {
         pack_tail(&mut s, base, count);
-        return ();
+        return;
     }
     // Sides by face; stable partition of the other two axes.
     for i in count {
@@ -672,8 +672,8 @@ fn bvh_split<a>(s: (&a mut Bvh), base: u64, count: u64, depth: u64) -> unit {
             continue;
         }
         off := k * s.face_count + base;
-        mut lefts = u64[];
-        mut rights = u64[];
+        mut lefts := u64[];
+        mut rights := u64[];
         for i in count {
             f := s.axes[off + i];
             if s.sides[f] == 0 {
@@ -691,7 +691,7 @@ fn bvh_split<a>(s: (&a mut Bvh), base: u64, count: u64, depth: u64) -> unit {
     }
     bvh_split(&mut s, base, bestsplit, depth + 1);
     bvh_split(&mut s, base + bestsplit, count - bestsplit, depth + 1);
-    return ();
+    return;
 }
 
 fn radix_key(v: u64) -> u64 {
@@ -704,31 +704,31 @@ fn radix_key(v: u64) -> u64 {
 
 // Stable sort of 0..n by the float keys, as meshoptimizer's 3x10-bit radix sort (the 2 lowest
 // bits ignored, so keys equal above them keep their order).
-fn radix_order<a>(keys: (&a f32[]), n: u64) -> u64[] {
-    mut order = u64[];
+fn radix_order<a>(keys: &a f32[], n: u64) -> u64[] {
+    mut order := u64[];
     for i in n {
         order.push(i);
     }
     for pass in 3 {
         shift := pass * 10 + 2;
-        mut hist = u64[];
+        mut hist := u64[];
         for i in 1025 {
             hist.push(0);
         }
         for i in n {
-            id := (radix_key(f32_bits(keys[i])) >> shift) & 1023;
+            id := (radix_key(keys[i].exact_bits().u64()) >> shift) & 1023;
             hist[id + 1] = hist[id + 1] + 1;
         }
         for i in 1024 {
             hist[i + 1] = hist[i + 1] + hist[i];
         }
-        mut next = u64[];
+        mut next := u64[];
         for i in n {
             next.push(0);
         }
         for i in n {
             f := order[i];
-            id := (radix_key(f32_bits(keys[f])) >> shift) & 1023;
+            id := (radix_key(keys[f].exact_bits().u64()) >> shift) & 1023;
             next[hist[id]] = f;
             hist[id] = hist[id] + 1;
         }
@@ -737,7 +737,7 @@ fn radix_order<a>(keys: (&a f32[]), n: u64) -> u64[] {
     return order;
 }
 
-fn append_meshlet<a, b, c>(m: (&a mut Meshlet), tri: (&b u64[]), out: (&c mut Meshlets), used: (&c mut i64[]), max_vertices: u64, max_triangles: u64, split: bool) -> bool {
+fn append_meshlet<a, b, c>(m: &a mut Meshlet, tri: &b u64[], out: &c mut Meshlets, used: &c mut i64[], max_vertices: u64, max_triangles: u64, split: bool) -> bool {
     a := tri[0];
     b := tri[1];
     c := tri[2];
@@ -751,7 +751,7 @@ fn append_meshlet<a, b, c>(m: (&a mut Meshlet), tri: (&b u64[]), out: (&c mut Me
     if used[c] < 0 {
         extra += 1;
     }
-    mut result = false;
+    mut result := false;
     if (m.vertex_count + extra > max_vertices) || (m.triangle_count >= max_triangles) || split {
         out.meshlets.push(Meshlet { vertex_offset: m.vertex_offset, triangle_offset: m.triangle_offset, vertex_count: m.vertex_count, triangle_count: m.triangle_count });
         for j in m.vertex_count {
@@ -765,49 +765,49 @@ fn append_meshlet<a, b, c>(m: (&a mut Meshlet), tri: (&b u64[]), out: (&c mut Me
     }
     for v in u64[a, b, c] {
         if used[v] < 0 {
-            used[v] = i64(m.vertex_count);
+            used[v] = m.vertex_count.i64();
             out.vertices.push(v);
             m.vertex_count = m.vertex_count + 1;
         }
     }
-    out.triangles.push(u64(used[a]));
-    out.triangles.push(u64(used[b]));
-    out.triangles.push(u64(used[c]));
+    out.triangles.push(used[a].u64());
+    out.triangles.push(used[b].u64());
+    out.triangles.push(used[c].u64());
     m.triangle_count = m.triangle_count + 1;
     return result;
 }
 
-pub fn build_meshlets_spatial<a, b>(indices: (&a u64[]), positions: (&b f32[]), vertex_count: u64, stride: u64, max_vertices: u64, min_triangles: u64, max_triangles: u64, fill_weight: f32) -> Meshlets {
-    mut result = Meshlets { meshlets: Meshlet[], vertices: u64[], triangles: u8[] };
+pub fn build_meshlets_spatial<a, b>(indices: &a u64[], positions: &b f32[], vertex_count: u64, stride: u64, max_vertices: u64, min_triangles: u64, max_triangles: u64, fill_weight: f32) -> Meshlets {
+    mut result := Meshlets { meshlets: Meshlet[], vertices: u64[], triangles: u8[] };
     index_count := indices.len();
     if index_count == 0 {
         return result;
     }
     fc := index_count / 3;
-    mut boxes = f32[];
-    mut cent = f32[];
+    mut boxes := f32[];
+    mut cent := f32[];
     for i in fc * 3 {
         cent.push(0.0);
     }
-    two: f32 := 2.0;
+    two: f32 = 2.0;
     for i in fc {
         a := indices[i * 3] * stride;
         b := indices[i * 3 + 1] * stride;
         c := indices[i * 3 + 2] * stride;
-        mut mins = f32[];
-        mut maxs = f32[];
+        mut mins := f32[];
+        mut maxs := f32[];
         for k in 3 {
             va := positions[a + k];
             vb := positions[b + k];
             vc := positions[c + k];
-            mut lo = vb;
+            mut lo := vb;
             if va < vb {
                 lo = va;
             }
             if vc < lo {
                 lo = vc;
             }
-            mut hi = vb;
+            mut hi := vb;
             if va > vb {
                 hi = va;
             }
@@ -825,9 +825,9 @@ pub fn build_meshlets_spatial<a, b>(indices: (&a u64[]), positions: (&b f32[]), 
             boxes.push(maxs[k]);
         }
     }
-    mut axes = u64[];
+    mut axes := u64[];
     for k in 3 {
-        mut keys = f32[];
+        mut keys := f32[];
         for i in fc {
             keys.push(cent[k * fc + i]);
         }
@@ -836,32 +836,32 @@ pub fn build_meshlets_spatial<a, b>(indices: (&a u64[]), positions: (&b f32[]), 
             axes.push(order[i]);
         }
     }
-    mut used = i64[];
+    mut used := i64[];
     for i in vertex_count {
         used.push(-1);
     }
-    mut boundary = u8[];
+    mut boundary := u8[];
     for i in fc {
         boundary.push(0);
     }
-    mut s = Bvh { boxes: boxes, axes: axes, boundary: boundary, used: used, sides: zeros_u8(fc), indices: indices.copy(), face_count: fc, max_vertices: max_vertices, min_triangles: min_triangles, max_triangles: max_triangles, fill_weight: fill_weight };
+    mut s := Bvh { boxes: boxes, axes: axes, boundary: boundary, used: used, sides: zeros_u8(fc), indices: indices.copy(), face_count: fc, max_vertices: max_vertices, min_triangles: min_triangles, max_triangles: max_triangles, fill_weight: fill_weight };
     bvh_split(&mut s, 0, fc, 0);
     mut meshlet_count: u64 = 0;
     for i in fc {
-        meshlet_count += s.boundary[i];
+        meshlet_count += s.boundary[i].u64();
     }
     bound := build_meshlets_bound(index_count, max_vertices, min_triangles);
-    mut m = Meshlet { vertex_offset: 0, triangle_offset: 0, vertex_count: 0, triangle_count: 0 };
-    mut pending = meshlet_count;
+    mut m := Meshlet { vertex_offset: 0, triangle_offset: 0, vertex_count: 0, triangle_count: 0 };
+    mut pending := meshlet_count;
     for i in fc {
-        mut split = (i > 0) && (s.boundary[i] == 1);
+        mut split := (i > 0) && (s.boundary[i] == 1);
         if split && (meshlet_count > bound) && (result.meshlets.len() + pending >= bound) {
             split = false;
         }
         f := s.axes[i];
         tri := u64[indices[f * 3], indices[f * 3 + 1], indices[f * 3 + 2]];
         append_meshlet(&mut m, &tri, &mut result, &mut s.used, max_vertices, max_triangles, split);
-        pending -= s.boundary[i];
+        pending -= s.boundary[i].u64();
     }
     if m.triangle_count != 0 {
         result.meshlets.push(m);
@@ -889,24 +889,24 @@ struct Adjacency {
     shared: u64[]
 }
 
-fn merge_bounds<a>(g: (&a mut Groups), t: u64, s: u64) -> unit {
+fn merge_bounds<a>(g: &a mut Groups, t: u64, s: u64) {
     r1 := g.radius[t];
     r2 := g.radius[s];
     dx := g.cx[s] - g.cx[t];
     dy := g.cy[s] - g.cy[t];
     dz := g.cz[s] - g.cz[t];
-    sq: f32 := dx * dx + dy * dy + dz * dz;
-    d: f32 := sq.sqrt();
+    sq: f32 = dx * dx + dy * dy + dz * dz;
+    d: f32 = sq.sqrt();
     if d + r1 < r2 {
         g.cx[t] = g.cx[s];
         g.cy[t] = g.cy[s];
         g.cz[t] = g.cz[s];
         g.radius[t] = r2;
-        return ();
+        return;
     }
     if d + r2 > r1 {
         mut k: f32 = 0.0;
-        two: f32 := 2.0;
+        two: f32 = 2.0;
         if d > 0.0 {
             k = (d + r2 - r1) / (two * d);
         }
@@ -915,18 +915,18 @@ fn merge_bounds<a>(g: (&a mut Groups), t: u64, s: u64) -> unit {
         g.cz[t] = g.cz[t] + dz * k;
         g.radius[t] = (d + r2 + r1) / two;
     }
-    return ();
+    return;
 }
 
-fn bounds_score<a>(g: (&a Groups), t: u64, s: u64) -> f32 {
+fn bounds_score<a>(g: &a Groups, t: u64, s: u64) -> f32 {
     r1 := g.radius[t];
     r2 := g.radius[s];
     dx := g.cx[s] - g.cx[t];
     dy := g.cy[s] - g.cy[t];
     dz := g.cz[s] - g.cz[t];
-    sq: f32 := dx * dx + dy * dy + dz * dz;
-    d: f32 := sq.sqrt();
-    two: f32 := 2.0;
+    sq: f32 = dx * dx + dy * dy + dz * dz;
+    d: f32 = sq.sqrt();
+    two: f32 = 2.0;
     mut mr: f32 = (d + r2 + r1) / two;
     if d + r1 < r2 {
         mr = r2;
@@ -942,10 +942,10 @@ fn bounds_score<a>(g: (&a Groups), t: u64, s: u64) -> f32 {
 }
 
 // Binary min-heap on (id, order), exactly as heapPush/heapPop.
-fn heap_push<a, b>(ids: (&a mut u64[]), orders: (&b mut i64[]), id: u64, order: i64) -> unit {
+fn heap_push<a, b>(ids: &a mut u64[], orders: &b mut i64[], id: u64, order: i64) {
     ids.push(id);
     orders.push(order);
-    mut i = ids.len() - 1;
+    mut i := ids.len() - 1;
     while (i > 0) && (orders[i] < orders[(i - 1) / 2]) {
         p := (i - 1) / 2;
         ti := ids[i];
@@ -956,10 +956,10 @@ fn heap_push<a, b>(ids: (&a mut u64[]), orders: (&b mut i64[]), id: u64, order: 
         orders[p] = to;
         i = p;
     }
-    return ();
+    return;
 }
 
-fn heap_pop<a, b>(ids: (&a mut u64[]), orders: (&b mut i64[])) -> u64 {
+fn heap_pop<a, b>(ids: &a mut u64[], orders: &b mut i64[]) -> u64 {
     top := ids[0];
     size := ids.len() - 1;
     ids[0] = ids[size];
@@ -968,7 +968,7 @@ fn heap_pop<a, b>(ids: (&a mut u64[]), orders: (&b mut i64[])) -> u64 {
     orders.pop();
     mut i: u64 = 0;
     while i * 2 + 1 < size {
-        mut j = i * 2 + 1;
+        mut j := i * 2 + 1;
         if (j + 1 < size) && (orders[j + 1] < orders[j]) {
             j += 1;
         }
@@ -987,22 +987,22 @@ fn heap_pop<a, b>(ids: (&a mut u64[]), orders: (&b mut i64[])) -> u64 {
 }
 
 fn rsqrt_count(n: u64) -> f32 {
-    one: f32 := 1.0;
-    v: f32 := f32(i64(n));
+    one: f32 = 1.0;
+    v: f32 = n.i64().f32();
     return one / v.sqrt();
 }
 
 // pickGroupToMerge: returns [best_group + 1 (0 = none), best_shared].
-fn pick_group<a, b, c>(g: (&a Groups), id: u64, adj: (&b Adjacency), max_size: u64, use_bounds: bool, acc: (&c mut u64[])) -> u64[] {
+fn pick_group<a, b, c>(g: &a Groups, id: u64, adj: &b Adjacency, max_size: u64, use_bounds: bool, acc: &c mut u64[]) -> u64[] {
     group_rsqrt := rsqrt_count(g.vertices[id]);
-    mut ci = i64(id);
+    mut ci := id.i64();
     while ci >= 0 {
-        c := u64(ci);
-        mut k = adj.offsets[c];
+        c := ci.u64();
+        mut k := adj.offsets[c];
         while k != adj.offsets[c + 1] {
             other := g.group[adj.clusters[k]];
             if other >= 0 {
-                acc[u64(other)] = acc[u64(other)] + adj.shared[k];
+                acc[other.u64()] = acc[other.u64()] + adj.shared[k];
             }
             k += 1;
         }
@@ -1011,19 +1011,19 @@ fn pick_group<a, b, c>(g: (&a Groups), id: u64, adj: (&b Adjacency), max_size: u
     mut best: u64 = 0;
     mut best_score: f32 = 0.0;
     mut best_shared: u64 = 0;
-    weight: f32 := 0.4;
-    one: f32 := 1.0;
-    ci = i64(id);
+    weight: f32 = 0.4;
+    one: f32 = 1.0;
+    ci = id.i64();
     while ci >= 0 {
-        c := u64(ci);
-        mut k = adj.offsets[c];
+        c := ci.u64();
+        mut k := adj.offsets[c];
         while k != adj.offsets[c + 1] {
             other_i := g.group[adj.clusters[k]];
             k += 1;
             if other_i < 0 {
                 continue;
             }
-            other := u64(other_i);
+            other := other_i.u64();
             if acc[other] == 0 {
                 continue;
             }
@@ -1033,7 +1033,7 @@ fn pick_group<a, b, c>(g: (&a Groups), id: u64, adj: (&b Adjacency), max_size: u
                 continue;
             }
             other_rsqrt := rsqrt_count(g.vertices[other]);
-            mut score: f32 = f32(i64(shared)) * (group_rsqrt + other_rsqrt);
+            mut score: f32 = shared.i64().f32() * (group_rsqrt + other_rsqrt);
             if use_bounds {
                 score = score * (one + weight * bounds_score(&g, id, other));
             }
@@ -1048,15 +1048,15 @@ fn pick_group<a, b, c>(g: (&a Groups), id: u64, adj: (&b Adjacency), max_size: u
     return u64[best, best_shared];
 }
 
-fn tail_of<a>(g: (&a Groups), id: u64) -> u64 {
-    mut t = id;
+fn tail_of<a>(g: &a Groups, id: u64) -> u64 {
+    mut t := id;
     while g.next[t] >= 0 {
-        t = u64(g.next[t]);
+        t = g.next[t].u64();
     }
     return t;
 }
 
-fn merge_leaf<a, b>(g: (&a mut Groups), order: (&b u64[]), base: u64, count: u64, sizes: (&b u64[])) -> unit {
+fn merge_leaf<a, b>(g: &a mut Groups, order: &b u64[], base: u64, count: u64, sizes: &b u64[]) {
     target := sizes[0];
     max_size := sizes[1];
     for i in count {
@@ -1083,17 +1083,17 @@ fn merge_leaf<a, b>(g: (&a mut Groups), order: (&b u64[]), base: u64, count: u64
         if best != 0 {
             b := best - 1;
             t := tail_of(&g, b);
-            g.next[t] = i64(id);
+            g.next[t] = id.i64();
             g.size[b] = g.size[b] + g.size[id];
             g.size[id] = 0;
             merge_bounds(&mut g, b, id);
             g.radius[id] = 0.0;
         }
     }
-    return ();
+    return;
 }
 
-fn center_of<a>(g: (&a Groups), id: u64, axis: u64) -> f32 {
+fn center_of<a>(g: &a Groups, id: u64, axis: u64) -> f32 {
     if axis == 0 {
         return g.cx[id];
     }
@@ -1103,20 +1103,20 @@ fn center_of<a>(g: (&a Groups), id: u64, axis: u64) -> f32 {
     return g.cz[id];
 }
 
-fn merge_spatial<a, b, c>(g: (&a mut Groups), order: (&b mut u64[]), base: u64, count: u64, sizes: (&c u64[]), depth: u64) -> unit {
+fn merge_spatial<a, b, c>(g: &a mut Groups, order: &b mut u64[], base: u64, count: u64, sizes: &c u64[], depth: u64) {
     max_size := sizes[1];
-    leaf: u64 := 8;
+    leaf: u64 = 8;
     mut total: u64 = 0;
     for i in count {
         total += g.size[order[base + i]];
     }
     if (total <= max_size) || (count <= leaf) {
         merge_leaf(&mut g, &order, base, count, &sizes);
-        return ();
+        return;
     }
-    mut mean = f32[0.0, 0.0, 0.0];
-    mut vars = f32[0.0, 0.0, 0.0];
-    one: f32 := 1.0;
+    mut mean := f32[0.0, 0.0, 0.0];
+    mut vars := f32[0.0, 0.0, 0.0];
+    one: f32 = 1.0;
     mut runc: f32 = 1.0;
     mut runs: f32 = 1.0;
     for i in count {
@@ -1149,28 +1149,28 @@ fn merge_spatial<a, b, c>(g: (&a mut Groups), order: (&b mut u64[]), base: u64, 
             m += 1;
         }
     }
-    mut middle = m;
+    mut middle := m;
     if (middle <= leaf / 2) || (count - middle <= leaf / 2) || (40 <= depth) {
         middle = count / 2;
     }
     merge_spatial(&mut g, &mut order, base, middle, &sizes, depth + 1);
     merge_spatial(&mut g, &mut order, base + middle, count - middle, &sizes, depth + 1);
-    return ();
+    return;
 }
 
 // Partitions clusters (each a list of vertex indices; `counts` gives their lengths) into groups of
 // about `target` clusters. Positions empty = no spatial information (NULL in C). Returns the
 // partition id of each cluster with the partition count appended as the last element.
-pub fn partition_clusters<a, b, c>(indices: (&a u64[]), counts: (&a u64[]), positions: (&b f32[]), vertex_count: u64, stride: u64, target: u64) -> u64[] {
+pub fn partition_clusters<a, b, c>(indices: &a u64[], counts: &a u64[], positions: &b f32[], vertex_count: u64, stride: u64, target: u64) -> u64[] {
     cluster_count := counts.len();
     max_size := target + target / 3;
     // filterClusterIndices: unique vertices per cluster, first-use order.
-    mut used = u8[];
+    mut used := u8[];
     for i in vertex_count {
         used.push(0);
     }
-    mut data = u64[];
-    mut offsets = u64[];
+    mut data := u64[];
+    mut offsets := u64[];
     mut start: u64 = 0;
     for i in cluster_count {
         offsets.push(data.len());
@@ -1188,7 +1188,7 @@ pub fn partition_clusters<a, b, c>(indices: (&a u64[]), counts: (&a u64[]), posi
     }
     offsets.push(data.len());
     // buildClusterAdjacency
-    mut refc = u64[];
+    mut refc := u64[];
     for i in vertex_count + 1 {
         refc.push(0);
     }
@@ -1198,16 +1198,16 @@ pub fn partition_clusters<a, b, c>(indices: (&a u64[]), counts: (&a u64[]), posi
     for i in vertex_count {
         refc[i + 1] = refc[i + 1] + refc[i];
     }
-    mut fill = u64[];
+    mut fill := u64[];
     for i in vertex_count {
         fill.push(refc[i]);
     }
-    mut refs = u64[];
+    mut refs := u64[];
     for k in data.len() {
         refs.push(0);
     }
     for i in cluster_count {
-        mut j = offsets[i];
+        mut j := offsets[i];
         while j < offsets[i + 1] {
             v := data[j];
             refs[fill[v]] = i;
@@ -1215,18 +1215,18 @@ pub fn partition_clusters<a, b, c>(indices: (&a u64[]), counts: (&a u64[]), posi
             j += 1;
         }
     }
-    mut adj = Adjacency { offsets: u64[0], clusters: u64[], shared: u64[] };
-    mut slots = u64[];
+    mut adj := Adjacency { offsets: u64[0], clusters: u64[], shared: u64[] };
+    mut slots := u64[];
     for i in cluster_count {
         slots.push(18446744073709551615);
     }
     for i in cluster_count {
         base := adj.clusters.len();
         mut count: u64 = 0;
-        mut j = offsets[i];
+        mut j := offsets[i];
         while j < offsets[i + 1] {
             v := data[j];
-            mut k = refc[v];
+            mut k := refc[v];
             while k < refc[v + 1] {
                 c := refs[k];
                 k += 1;
@@ -1249,16 +1249,16 @@ pub fn partition_clusters<a, b, c>(indices: (&a u64[]), counts: (&a u64[]), posi
     }
     // groups
     use_bounds := positions.len() != 0;
-    mut g = Groups { group: i64[], next: i64[], size: u64[], vertices: u64[], cx: f32[], cy: f32[], cz: f32[], radius: f32[] };
-    mut hids = u64[];
-    mut hord = i64[];
+    mut g := Groups { group: i64[], next: i64[], size: u64[], vertices: u64[], cx: f32[], cy: f32[], cz: f32[], radius: f32[] };
+    mut hids := u64[];
+    mut hord := i64[];
     for i in cluster_count {
-        g.group.push(i64(i));
+        g.group.push(i.i64());
         g.next.push(-1);
         g.size.push(1);
         nv := offsets[i + 1] - offsets[i];
         g.vertices.push(nv);
-        mut c = f32[0.0, 0.0, 0.0];
+        mut c := f32[0.0, 0.0, 0.0];
         mut r: f32 = 0.0;
         if use_bounds {
             for j in nv {
@@ -1268,7 +1268,7 @@ pub fn partition_clusters<a, b, c>(indices: (&a u64[]), counts: (&a u64[]), posi
                 c[2] = c[2] + positions[p + 2];
             }
             if nv != 0 {
-                n: f32 := f32(i64(nv));
+                n: f32 = nv.i64().f32();
                 c[0] = c[0] / n;
                 c[1] = c[1] / n;
                 c[2] = c[2] / n;
@@ -1279,7 +1279,7 @@ pub fn partition_clusters<a, b, c>(indices: (&a u64[]), counts: (&a u64[]), posi
                 ex := positions[p] - c[0];
                 ey := positions[p + 1] - c[1];
                 ez := positions[p + 2] - c[2];
-                d2: f32 := ex * ex + ey * ey + ez * ez;
+                d2: f32 = ex * ex + ey * ey + ez * ez;
                 if rsq < d2 {
                     rsq = d2;
                 }
@@ -1290,9 +1290,9 @@ pub fn partition_clusters<a, b, c>(indices: (&a u64[]), counts: (&a u64[]), posi
         g.cy.push(c[1]);
         g.cz.push(c[2]);
         g.radius.push(r);
-        heap_push(&mut hids, &mut hord, i, i64(nv));
+        heap_push(&mut hids, &mut hord, i, nv.i64());
     }
-    mut acc = u64[];
+    mut acc := u64[];
     for i in cluster_count {
         acc.push(0);
     }
@@ -1301,10 +1301,10 @@ pub fn partition_clusters<a, b, c>(indices: (&a u64[]), counts: (&a u64[]), posi
         if g.size[top] == 0 {
             continue;
         }
-        mut ci = i64(top);
+        mut ci := top.i64();
         while ci >= 0 {
-            g.group[u64(ci)] = -1;
-            ci = g.next[u64(ci)];
+            g.group[ci.u64()] = -1;
+            ci = g.next[ci.u64()];
         }
         if g.size[top] >= target {
             continue;
@@ -1316,7 +1316,7 @@ pub fn partition_clusters<a, b, c>(indices: (&a u64[]), counts: (&a u64[]), posi
         best := pick[0] - 1;
         best_shared := pick[1];
         t := tail_of(&g, top);
-        g.next[t] = i64(best);
+        g.next[t] = best.i64();
         g.size[top] = g.size[top] + g.size[best];
         g.vertices[top] = g.vertices[top] + g.vertices[best];
         if g.vertices[top] > best_shared {
@@ -1330,15 +1330,15 @@ pub fn partition_clusters<a, b, c>(indices: (&a u64[]), counts: (&a u64[]), posi
             merge_bounds(&mut g, top, best);
             g.radius[best] = 0.0;
         }
-        ci = i64(top);
+        ci = top.i64();
         while ci >= 0 {
-            g.group[u64(ci)] = i64(top);
-            ci = g.next[u64(ci)];
+            g.group[ci.u64()] = top.i64();
+            ci = g.next[ci.u64()];
         }
-        heap_push(&mut hids, &mut hord, top, i64(g.vertices[top]));
+        heap_push(&mut hids, &mut hord, top, g.vertices[top].i64());
     }
     if use_bounds {
-        mut order = u64[];
+        mut order := u64[];
         for i in cluster_count {
             if g.size[i] != 0 {
                 order.push(i);
@@ -1348,7 +1348,7 @@ pub fn partition_clusters<a, b, c>(indices: (&a u64[]), counts: (&a u64[]), posi
         n := order.len();
         merge_spatial(&mut g, &mut order, 0, n, &sizes, 0);
     }
-    mut out = u64[];
+    mut out := u64[];
     for i in cluster_count {
         out.push(0);
     }
@@ -1357,10 +1357,10 @@ pub fn partition_clusters<a, b, c>(indices: (&a u64[]), counts: (&a u64[]), posi
         if g.size[i] == 0 {
             continue;
         }
-        mut j = i64(i);
+        mut j := i.i64();
         while j >= 0 {
-            out[u64(j)] = next_group;
-            j = g.next[u64(j)];
+            out[j.u64()] = next_group;
+            j = g.next[j.u64()];
         }
         next_group += 1;
     }
@@ -1371,7 +1371,7 @@ pub fn partition_clusters<a, b, c>(indices: (&a u64[]), counts: (&a u64[]), posi
 // ---- spatial order: meshopt_spatialSortRemap / meshopt_spatialClusterPoints ----
 
 fn part1by2(v: u64) -> u64 {
-    mut x = v & 1048575;
+    mut x := v & 1048575;
     x = (x ^ (x << 32)) & 4222124650725375;
     x = (x ^ (x << 16)) & 4222128928850175;
     x = (x ^ (x << 8)) & 4223155694530575;
@@ -1381,10 +1381,10 @@ fn part1by2(v: u64) -> u64 {
 }
 
 // computeOrder: per point, morton code or (x | y<<20 | z<<40) of 16-bit quantised coordinates.
-fn compute_order<a>(p: (&a f32[]), n: u64, stride: u64, morton: bool) -> u64[] {
+fn compute_order<a>(p: &a f32[], n: u64, stride: u64, morton: bool) -> u64[] {
     big := flt_max();
-    mut minv = f32[big, big, big];
-    mut maxv = f32[0.0 - big, 0.0 - big, 0.0 - big];
+    mut minv := f32[big, big, big];
+    mut maxv := f32[0.0 - big, 0.0 - big, 0.0 - big];
     for i in n {
         for j in 3 {
             v := p[i * stride + j];
@@ -1405,15 +1405,15 @@ fn compute_order<a>(p: (&a f32[]), n: u64, stride: u64, morton: bool) -> u64[] {
     }
     mut scale: f32 = 0.0;
     if extent != 0.0 {
-        q: f32 := 65535.0;
+        q: f32 = 65535.0;
         scale = q / extent;
     }
-    half: f32 := 0.5;
-    mut out = u64[];
+    half: f32 = 0.5;
+    mut out := u64[];
     for i in n {
-        mut c = u64[];
+        mut c := u64[];
         for j in 3 {
-            c.push(u64(i64((p[i * stride + j] - minv[j]) * scale + half)));
+            c.push(((p[i * stride + j] - minv[j]) * scale + half).i64().u64());
         }
         if morton {
             out.push(part1by2(c[0]) | (part1by2(c[1]) << 1) | (part1by2(c[2]) << 2));
@@ -1425,8 +1425,8 @@ fn compute_order<a>(p: (&a f32[]), n: u64, stride: u64, morton: bool) -> u64[] {
 }
 
 // Stable counting sort of `source` by keys[source[i]] (keys < buckets).
-fn counting_pass<a, b>(source: (&a u64[]), keys: (&b u64[]), buckets: u64) -> u64[] {
-    mut hist = u64[];
+fn counting_pass<a, b>(source: &a u64[], keys: &b u64[], buckets: u64) -> u64[] {
+    mut hist := u64[];
     for i in buckets + 1 {
         hist.push(0);
     }
@@ -1436,7 +1436,7 @@ fn counting_pass<a, b>(source: (&a u64[]), keys: (&b u64[]), buckets: u64) -> u6
     for i in buckets {
         hist[i + 1] = hist[i + 1] + hist[i];
     }
-    mut out = u64[];
+    mut out := u64[];
     for i in source.len() {
         out.push(0);
     }
@@ -1449,20 +1449,20 @@ fn counting_pass<a, b>(source: (&a u64[]), keys: (&b u64[]), buckets: u64) -> u6
 }
 
 // remap[i] = position of point i in morton order.
-pub fn spatial_sort_remap<a>(positions: (&a f32[]), n: u64, stride: u64) -> u64[] {
+pub fn spatial_sort_remap<a>(positions: &a f32[], n: u64, stride: u64) -> u64[] {
     keys := compute_order(&positions, n, stride, true);
-    mut order = u64[];
+    mut order := u64[];
     for i in n {
         order.push(i);
     }
     for k in 5 {
-        mut kk = u64[];
+        mut kk := u64[];
         for i in n {
             kk.push((keys[i] >> (k * 10)) & 1023);
         }
         order = counting_pass(&order, &kk, 1024);
     }
-    mut out = u64[];
+    mut out := u64[];
     for i in n {
         out.push(0);
     }
@@ -1473,27 +1473,27 @@ pub fn spatial_sort_remap<a>(positions: (&a f32[]), n: u64, stride: u64) -> u64[
 }
 
 // axes holds the three sorted orders back to back (n entries each).
-fn split_points<a, b, c>(dest: (&a mut u64[]), axes: (&b mut u64[]), keys: (&c u64[]), base: u64, count: u64, n: u64, cluster: u64) -> unit {
+fn split_points<a, b, c>(dest: &a mut u64[], axes: &b mut u64[], keys: &c u64[], base: u64, count: u64, n: u64, cluster: u64) {
     if count <= cluster {
         for i in count {
             dest.push(axes[base + i]);
         }
-        return ();
+        return;
     }
     mut bestk: u64 = 0;
     mut bestdim: u64 = 0;
     for k in 3 {
-        mask: u64 := 1048575;
+        mask: u64 = 1048575;
         hi := (keys[axes[k * n + base + count - 1]] >> (k * 20)) & mask;
         lo := (keys[axes[k * n + base]] >> (k * 20)) & mask;
-        dim := wrapping_sub(hi, lo) & 4294967295;
+        dim := hi.wrap_sub(lo) & 4294967295;
         if dim >= bestdim {
             bestk = k;
             bestdim = dim;
         }
     }
     split := ((count / 2) + cluster - 1) / cluster * cluster;
-    mut side = [u64: u64]();
+    mut side := [u64: u64]();
     for i in count {
         mut s: u64 = 1;
         if i < split {
@@ -1505,13 +1505,13 @@ fn split_points<a, b, c>(dest: (&a mut u64[]), axes: (&b mut u64[]), keys: (&c u
         if k == bestk {
             continue;
         }
-        mut left = u64[];
-        mut right = u64[];
+        mut left := u64[];
+        mut right := u64[];
         for i in count {
             p := axes[k * n + base + i];
             mut s: u64 = 0;
             match side.get(&p) {
-                Some(v) => { s = *v; },
+                Some(v) => { s = v.*; },
                 None => { }
             }
             if s == 0 {
@@ -1529,24 +1529,24 @@ fn split_points<a, b, c>(dest: (&a mut u64[]), axes: (&b mut u64[]), keys: (&c u
     }
     split_points(&mut dest, &mut axes, &keys, base, split, n, cluster);
     split_points(&mut dest, &mut axes, &keys, base + split, count - split, n, cluster);
-    return ();
+    return;
 }
 
 // Point order whose consecutive runs of `cluster` points are spatially compact.
-pub fn spatial_cluster_points<a>(positions: (&a f32[]), n: u64, stride: u64, cluster: u64) -> u64[] {
+pub fn spatial_cluster_points<a>(positions: &a f32[], n: u64, stride: u64, cluster: u64) -> u64[] {
     keys := compute_order(&positions, n, stride, false);
-    mut axes = u64[];
+    mut axes := u64[];
     for k in 3 {
-        mut kk = u64[];
+        mut kk := u64[];
         for i in n {
             kk.push((keys[i] >> (k * 20)) & 65535);
         }
-        mut order = u64[];
+        mut order := u64[];
         for i in n {
             order.push(i);
         }
-        mut lo = u64[];
-        mut hi = u64[];
+        mut lo := u64[];
+        mut hi := u64[];
         for i in n {
             lo.push(kk[i] & 255);
             hi.push(kk[i] >> 8);
@@ -1557,7 +1557,7 @@ pub fn spatial_cluster_points<a>(positions: (&a f32[]), n: u64, stride: u64, clu
             axes.push(order[i]);
         }
     }
-    mut dest = u64[];
+    mut dest := u64[];
     split_points(&mut dest, &mut axes, &keys, 0, n, n, cluster);
     return dest;
 }
@@ -1589,33 +1589,33 @@ const NONE32: u64 = 4294967295;
 
 // Half-edges per vertex: for vertex v, entries offsets[v]..offsets[v+1] of next/prev.
 pub struct Adjacency3 {
-    offsets: u64[],
-    next: u64[],
-    prev: u64[]
+    pub offsets: u64[],
+    pub next: u64[],
+    pub prev: u64[]
 }
 
 pub struct Prepared {
     // Compact index buffer (sparse indices when SIMPLIFY_SPARSE) and its vertex count.
-    indices: u64[],
-    vertex_count: u64,
+    pub indices: u64[],
+    pub vertex_count: u64,
     // Original vertex of each compact vertex (empty without SIMPLIFY_SPARSE).
-    sparse_remap: u64[],
-    adjacency: Adjacency3,
-    remap: u64[],
-    wedge: u64[],
-    kind: u64[],
-    edge_loop: u64[],
-    edge_loopback: u64[]
+    pub sparse_remap: u64[],
+    pub adjacency: Adjacency3,
+    pub remap: u64[],
+    pub wedge: u64[],
+    pub kind: u64[],
+    pub edge_loop: u64[],
+    pub edge_loopback: u64[]
 }
 
-fn sparse_remap_indices<a>(indices: (&a mut u64[])) -> u64[] {
-    mut seen = [u64: u64]();
-    mut remap = u64[];
+fn sparse_remap_indices<a>(indices: &a mut u64[]) -> u64[] {
+    mut seen := [u64: u64]();
+    mut remap := u64[];
     for i in indices.len() {
         index := indices[i];
         match seen.get(&index) {
             Some(v) => {
-                indices[i] = *v;
+                indices[i] = v.*;
             },
             None => {
                 fresh := remap.len();
@@ -1628,36 +1628,36 @@ fn sparse_remap_indices<a>(indices: (&a mut u64[])) -> u64[] {
     return remap;
 }
 
-pub fn update_adjacency<a, b>(adj: (&a mut Adjacency3), indices: (&b u64[]), index_count: u64, vertex_count: u64, remap: (&b u64[])) -> unit {
-    mut counts = u64[];
+pub fn update_adjacency<a, b>(adj: &a mut Adjacency3, indices: &b u64[], index_count: u64, vertex_count: u64, remap: &b u64[]) {
+    mut counts := u64[];
     for i in vertex_count {
         counts.push(0);
     }
     for i in index_count {
-        mut v = indices[i];
+        mut v := indices[i];
         if remap.len() != 0 {
             v = remap[v];
         }
         counts[v] = counts[v] + 1;
     }
-    mut offsets = u64[0];
-    mut fill = u64[];
+    mut offsets := u64[0];
+    mut fill := u64[];
     mut offset: u64 = 0;
     for i in vertex_count {
         fill.push(offset);
         offset += counts[i];
         offsets.push(offset);
     }
-    mut next = u64[];
-    mut prev = u64[];
+    mut next := u64[];
+    mut prev := u64[];
     for i in index_count {
         next.push(0);
         prev.push(0);
     }
     for f in index_count / 3 {
-        mut a = indices[f * 3];
-        mut b = indices[f * 3 + 1];
-        mut c = indices[f * 3 + 2];
+        mut a := indices[f * 3];
+        mut b := indices[f * 3 + 1];
+        mut c := indices[f * 3 + 2];
         if remap.len() != 0 {
             a = remap[a];
             b = remap[b];
@@ -1676,11 +1676,11 @@ pub fn update_adjacency<a, b>(adj: (&a mut Adjacency3), indices: (&b u64[]), ind
     adj.offsets = offsets;
     adj.next = next;
     adj.prev = prev;
-    return ();
+    return;
 }
 
-fn has_edge<a>(adj: (&a Adjacency3), a: u64, b: u64) -> bool {
-    mut k = adj.offsets[a];
+fn has_edge<a>(adj: &a Adjacency3, a: u64, b: u64) -> bool {
+    mut k := adj.offsets[a];
     while k < adj.offsets[a + 1] {
         if adj.next[k] == b {
             return true;
@@ -1690,10 +1690,10 @@ fn has_edge<a>(adj: (&a Adjacency3), a: u64, b: u64) -> bool {
     return false;
 }
 
-fn has_edge_wedge<a, b>(adj: (&a Adjacency3), a: u64, b: u64, remap: (&b u64[]), wedge: (&b u64[])) -> bool {
-    mut v = a;
+fn has_edge_wedge<a, b>(adj: &a Adjacency3, a: u64, b: u64, remap: &b u64[], wedge: &b u64[]) -> bool {
+    mut v := a;
     while true {
-        mut k = adj.offsets[v];
+        mut k := adj.offsets[v];
         while k < adj.offsets[v + 1] {
             if remap[adj.next[k]] == remap[b] {
                 return true;
@@ -1710,11 +1710,11 @@ fn has_edge_wedge<a, b>(adj: (&a Adjacency3), a: u64, b: u64, remap: (&b u64[]),
 
 // Simplifier position remap: positions compared as floats (-0 == +0, NaN unequal), through the
 // sparse remap when present; wedge links all vertices sharing a position in a ring.
-fn position_rings<a, b>(positions: (&a f32[]), stride: u64, vertex_count: u64, sparse: (&b u64[])) -> u64[][] {
-    mut first = [u8[]: u64]();
-    mut remap = u64[];
+fn position_rings<a, b>(positions: &a f32[], stride: u64, vertex_count: u64, sparse: &b u64[]) -> u64[][] {
+    mut first := [u8[]: u64]();
+    mut remap := u64[];
     for i in vertex_count {
-        mut ri = i;
+        mut ri := i;
         if sparse.len() != 0 {
             ri = sparse[i];
         }
@@ -1722,7 +1722,7 @@ fn position_rings<a, b>(positions: (&a f32[]), stride: u64, vertex_count: u64, s
             Some(key) => {
                 match first.get(&key) {
                     Some(j) => {
-                        remap.push(*j);
+                        remap.push(j.*);
                     },
                     None => {
                         first.insert(key, i);
@@ -1733,7 +1733,7 @@ fn position_rings<a, b>(positions: (&a f32[]), stride: u64, vertex_count: u64, s
             None => { remap.push(i); }
         }
     }
-    mut wedge = u64[];
+    mut wedge := u64[];
     for i in vertex_count {
         wedge.push(i);
     }
@@ -1744,22 +1744,22 @@ fn position_rings<a, b>(positions: (&a f32[]), stride: u64, vertex_count: u64, s
             wedge[r] = i;
         }
     }
-    mut out = u64[][];
+    mut out := u64[][];
     out.push(remap);
     out.push(wedge);
     return out;
 }
 
-fn classify<a>(p: (&a mut Prepared), lock: (&a u8[]), options: u64) -> unit {
+fn classify<a>(p: &a mut Prepared, lock: &a u8[], options: u64) {
     n := p.vertex_count;
-    mut openinc = u64[];
-    mut openout = u64[];
+    mut openinc := u64[];
+    mut openout := u64[];
     for i in n {
         openinc.push(NONE32);
         openout.push(NONE32);
     }
     for vertex in n {
-        mut k = p.adjacency.offsets[vertex];
+        mut k := p.adjacency.offsets[vertex];
         while k < p.adjacency.offsets[vertex + 1] {
             target := p.adjacency.next[k];
             k += 1;
@@ -1782,7 +1782,7 @@ fn classify<a>(p: (&a mut Prepared), lock: (&a u8[]), options: u64) -> unit {
             }
         }
     }
-    mut kind = u64[];
+    mut kind := u64[];
     for i in n {
         kind.push(KIND_LOCKED);
     }
@@ -1831,14 +1831,14 @@ fn classify<a>(p: (&a mut Prepared), lock: (&a u8[]), options: u64) -> unit {
                     kind[i] = kind[p.remap[i]];
                     continue;
                 }
-                mut protect = false;
-                mut v = i;
+                mut protect := false;
+                mut v := i;
                 while true {
-                    mut rv = v;
+                    mut rv := v;
                     if p.sparse_remap.len() != 0 {
                         rv = p.sparse_remap[v];
                     }
-                    if (lock.len() != 0) && ((lock[rv] & VERTEX_PROTECT) != 0) {
+                    if (lock.len() != 0) && ((lock[rv].u64() & VERTEX_PROTECT) != 0) {
                         protect = true;
                     }
                     v = p.wedge[v];
@@ -1846,9 +1846,9 @@ fn classify<a>(p: (&a mut Prepared), lock: (&a u8[]), options: u64) -> unit {
                         break;
                     }
                 }
-                mut border = false;
+                mut border := false;
                 while true {
-                    mut k = p.adjacency.offsets[v];
+                    mut k := p.adjacency.offsets[v];
                     while k < p.adjacency.offsets[v + 1] {
                         if has_edge_wedge(&p.adjacency, p.adjacency.next[k], v, &p.remap, &p.wedge) == false {
                             border = true;
@@ -1872,11 +1872,11 @@ fn classify<a>(p: (&a mut Prepared), lock: (&a u8[]), options: u64) -> unit {
     }
     if lock.len() != 0 {
         for i in n {
-            mut ri = i;
+            mut ri := i;
             if p.sparse_remap.len() != 0 {
                 ri = p.sparse_remap[i];
             }
-            if (lock[ri] & VERTEX_LOCK) != 0 {
+            if (lock[ri].u64() & VERTEX_LOCK) != 0 {
                 kind[p.remap[i]] = KIND_LOCKED;
             }
         }
@@ -1896,24 +1896,24 @@ fn classify<a>(p: (&a mut Prepared), lock: (&a u8[]), options: u64) -> unit {
     p.kind = kind;
     p.edge_loop = openout;
     p.edge_loopback = openinc;
-    return ();
+    return;
 }
 
 // The simplifier's preparation: what meshopt_simplify computes before its first collapse pass.
 // `lock` is the per-vertex lock mask (empty for none).
-pub fn simplify_prepare<a, b>(indices: (&a u64[]), positions: (&b f32[]), vertex_count: u64, stride: u64, lock: (&a u8[]), options: u64) -> Prepared {
-    mut idx = indices.copy();
-    mut sparse = u64[];
-    mut n = vertex_count;
+pub fn simplify_prepare<a, b>(indices: &a u64[], positions: &b f32[], vertex_count: u64, stride: u64, lock: &a u8[], options: u64) -> Prepared {
+    mut idx := indices.copy();
+    mut sparse := u64[];
+    mut n := vertex_count;
     if (options & SIMPLIFY_SPARSE) != 0 {
         sparse = sparse_remap_indices(&mut idx);
         n = sparse.len();
     }
-    mut adj = Adjacency3 { offsets: u64[], next: u64[], prev: u64[] };
+    mut adj := Adjacency3 { offsets: u64[], next: u64[], prev: u64[] };
     none := u64[];
     update_adjacency(&mut adj, &idx, idx.len(), n, &none);
     rings := position_rings(&positions, stride, n, &sparse);
-    mut p = Prepared { indices: idx, vertex_count: n, sparse_remap: sparse, adjacency: adj, remap: rings[0].copy(), wedge: rings[1].copy(), kind: u64[], edge_loop: u64[], edge_loopback: u64[] };
+    mut p := Prepared { indices: idx, vertex_count: n, sparse_remap: sparse, adjacency: adj, remap: rings[0].copy(), wedge: rings[1].copy(), kind: u64[], edge_loop: u64[], edge_loopback: u64[] };
     classify(&mut p, &lock, options);
     return p;
 }
@@ -1924,7 +1924,7 @@ pub fn simplify_prepare<a, b>(indices: (&a u64[]), positions: (&b f32[]), vertex
 const QN: u64 = 11;
 
 fn fzero(n: u64) -> f32[] {
-    mut v = f32[];
+    mut v := f32[];
     for i in n {
         v.push(0.0);
     }
@@ -1933,13 +1933,13 @@ fn fzero(n: u64) -> f32[] {
 
 // rescalePositions: positions (3 floats per vertex, through the sparse remap) scaled into the
 // unit cube; returns [extent, minx, miny, minz] followed by the 3n scaled coordinates.
-pub fn rescale_positions<a, b>(positions: (&a f32[]), stride: u64, n: u64, sparse: (&b u64[])) -> f32[] {
+pub fn rescale_positions<a, b>(positions: &a f32[], stride: u64, n: u64, sparse: &b u64[]) -> f32[] {
     big := flt_max();
-    mut minv = f32[big, big, big];
-    mut maxv = f32[0.0 - big, 0.0 - big, 0.0 - big];
-    mut out = f32[0.0, 0.0, 0.0, 0.0];
+    mut minv := f32[big, big, big];
+    mut maxv := f32[0.0 - big, 0.0 - big, 0.0 - big];
+    mut out := f32[0.0, 0.0, 0.0, 0.0];
     for i in n {
-        mut ri = i;
+        mut ri := i;
         if sparse.len() != 0 {
             ri = sparse[i];
         }
@@ -1963,7 +1963,7 @@ pub fn rescale_positions<a, b>(positions: (&a f32[]), stride: u64, n: u64, spars
     }
     mut scale: f32 = 0.0;
     if extent != 0.0 {
-        one: f32 := 1.0;
+        one: f32 = 1.0;
         scale = one / extent;
     }
     for i in n {
@@ -1978,11 +1978,11 @@ pub fn rescale_positions<a, b>(positions: (&a f32[]), stride: u64, n: u64, spars
     return out;
 }
 
-fn qadd<a, b>(dst: (&a mut f32[]), at: u64, src: (&b f32[]), from: u64) -> unit {
+fn qadd<a, b>(dst: &a mut f32[], at: u64, src: &b f32[], from: u64) {
     for k in QN {
         dst[at + k] = dst[at + k] + src[from + k];
     }
-    return ();
+    return;
 }
 
 fn from_plane(a: f32, b: f32, c: f32, d: f32, w: f32) -> f32[] {
@@ -1994,14 +1994,14 @@ fn from_plane(a: f32, b: f32, c: f32, d: f32, w: f32) -> f32[] {
 }
 
 fn from_point(x: f32, y: f32, z: f32, w: f32) -> f32[] {
-    sq: f32 := x * x + y * y + z * z;
+    sq: f32 = x * x + y * y + z * z;
     return f32[w, w, w, 0.0, 0.0, 0.0, (0.0 - x) * w, (0.0 - y) * w, (0.0 - z) * w, sq * w, w];
 }
 
 // normalize() of a 3-vector held at v[0..3]; returns the length.
-fn normalize3<a>(v: (&a mut f32[])) -> f32 {
-    sq: f32 := v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
-    length: f32 := sq.sqrt();
+fn normalize3<a>(v: &a mut f32[]) -> f32 {
+    sq: f32 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+    length: f32 = sq.sqrt();
     if length > 0.0 {
         v[0] = v[0] / length;
         v[1] = v[1] / length;
@@ -2010,42 +2010,42 @@ fn normalize3<a>(v: (&a mut f32[])) -> f32 {
     return length;
 }
 
-fn pt<a>(p: (&a f32[]), i: u64) -> f32[] {
+fn pt<a>(p: &a f32[], i: u64) -> f32[] {
     return f32[p[i * 3], p[i * 3 + 1], p[i * 3 + 2]];
 }
 
-fn from_triangle<a>(p0: (&a f32[]), p1: (&a f32[]), p2: (&a f32[]), weight: f32) -> f32[] {
+fn from_triangle<a>(p0: &a f32[], p1: &a f32[], p2: &a f32[], weight: f32) -> f32[] {
     p10x := p1[0] - p0[0];
     p10y := p1[1] - p0[1];
     p10z := p1[2] - p0[2];
     p20x := p2[0] - p0[0];
     p20y := p2[1] - p0[1];
     p20z := p2[2] - p0[2];
-    mut n = f32[p10y * p20z - p10z * p20y, p10z * p20x - p10x * p20z, p10x * p20y - p10y * p20x];
+    mut n := f32[p10y * p20z - p10z * p20y, p10z * p20x - p10x * p20z, p10x * p20y - p10y * p20x];
     area := normalize3(&mut n);
-    distance: f32 := n[0] * p0[0] + n[1] * p0[1] + n[2] * p0[2];
-    w: f32 := area.sqrt() * weight;
+    distance: f32 = n[0] * p0[0] + n[1] * p0[1] + n[2] * p0[2];
+    w: f32 = area.sqrt() * weight;
     return from_plane(n[0], n[1], n[2], 0.0 - distance, w);
 }
 
-fn from_triangle_edge<a>(p0: (&a f32[]), p1: (&a f32[]), p2: (&a f32[]), weight: f32) -> f32[] {
+fn from_triangle_edge<a>(p0: &a f32[], p1: &a f32[], p2: &a f32[], weight: f32) -> f32[] {
     p10x := p1[0] - p0[0];
     p10y := p1[1] - p0[1];
     p10z := p1[2] - p0[2];
-    lengthsq: f32 := p10x * p10x + p10y * p10y + p10z * p10z;
-    length: f32 := lengthsq.sqrt();
+    lengthsq: f32 = p10x * p10x + p10y * p10y + p10z * p10z;
+    length: f32 = lengthsq.sqrt();
     p20x := p2[0] - p0[0];
     p20y := p2[1] - p0[1];
     p20z := p2[2] - p0[2];
-    p20p: f32 := p20x * p10x + p20y * p10y + p20z * p10z;
-    mut perp = f32[p20x * lengthsq - p10x * p20p, p20y * lengthsq - p10y * p20p, p20z * lengthsq - p10z * p20p];
+    p20p: f32 = p20x * p10x + p20y * p10y + p20z * p10z;
+    mut perp := f32[p20x * lengthsq - p10x * p20p, p20y * lengthsq - p10y * p20p, p20z * lengthsq - p10z * p20p];
     normalize3(&mut perp);
-    distance: f32 := perp[0] * p0[0] + perp[1] * p0[1] + perp[2] * p0[2];
+    distance: f32 = perp[0] * p0[0] + perp[1] * p0[1] + perp[2] * p0[2];
     return from_plane(perp[0], perp[1], perp[2], 0.0 - distance, length * weight);
 }
 
 // quadricFromAttributes: the 11-float quadric followed by 4 floats per attribute (gradients).
-fn from_attributes<a, b>(p0: (&a f32[]), p1: (&a f32[]), p2: (&a f32[]), va: (&b f32[]), bases: (&b u64[]), count: u64) -> f32[] {
+fn from_attributes<a, b>(p0: &a f32[], p1: &a f32[], p2: &a f32[], va: &b f32[], bases: &b u64[], count: u64) -> f32[] {
     v0x := p1[0] - p0[0];
     v0y := p1[1] - p0[1];
     v0z := p1[2] - p0[2];
@@ -2055,34 +2055,34 @@ fn from_attributes<a, b>(p0: (&a f32[]), p1: (&a f32[]), p2: (&a f32[]), va: (&b
     nx := v0y * v1z - v0z * v1y;
     ny := v0z * v1x - v0x * v1z;
     nz := v0x * v1y - v0y * v1x;
-    nsq: f32 := nx * nx + ny * ny + nz * nz;
-    half: f32 := 0.5;
-    w: f32 := nsq.sqrt() * half;
-    d00: f32 := v0x * v0x + v0y * v0y + v0z * v0z;
-    d01: f32 := v0x * v1x + v0y * v1y + v0z * v1z;
-    d11: f32 := v1x * v1x + v1y * v1y + v1z * v1z;
-    denom: f32 := d00 * d11 - d01 * d01;
+    nsq: f32 = nx * nx + ny * ny + nz * nz;
+    half: f32 = 0.5;
+    w: f32 = nsq.sqrt() * half;
+    d00: f32 = v0x * v0x + v0y * v0y + v0z * v0z;
+    d01: f32 = v0x * v1x + v0y * v1y + v0z * v1z;
+    d11: f32 = v1x * v1x + v1y * v1y + v1z * v1z;
+    denom: f32 = d00 * d11 - d01 * d01;
     mut denomr: f32 = 0.0;
     if denom != 0.0 {
-        one: f32 := 1.0;
+        one: f32 = 1.0;
         denomr = one / denom;
     }
-    gx1: f32 := (d11 * v0x - d01 * v1x) * denomr;
-    gx2: f32 := (d00 * v1x - d01 * v0x) * denomr;
-    gy1: f32 := (d11 * v0y - d01 * v1y) * denomr;
-    gy2: f32 := (d00 * v1y - d01 * v0y) * denomr;
-    gz1: f32 := (d11 * v0z - d01 * v1z) * denomr;
-    gz2: f32 := (d00 * v1z - d01 * v0z) * denomr;
-    mut q = fzero(QN);
+    gx1: f32 = (d11 * v0x - d01 * v1x) * denomr;
+    gx2: f32 = (d00 * v1x - d01 * v0x) * denomr;
+    gy1: f32 = (d11 * v0y - d01 * v1y) * denomr;
+    gy2: f32 = (d00 * v1y - d01 * v0y) * denomr;
+    gz1: f32 = (d11 * v0z - d01 * v1z) * denomr;
+    gz2: f32 = (d00 * v1z - d01 * v0z) * denomr;
+    mut q := fzero(QN);
     q[10] = w;
     for k in count {
         a0 := va[bases[0] + k];
         a1 := va[bases[1] + k];
         a2 := va[bases[2] + k];
-        gx: f32 := gx1 * (a1 - a0) + gx2 * (a2 - a0);
-        gy: f32 := gy1 * (a1 - a0) + gy2 * (a2 - a0);
-        gz: f32 := gz1 * (a1 - a0) + gz2 * (a2 - a0);
-        gw: f32 := a0 - p0[0] * gx - p0[1] * gy - p0[2] * gz;
+        gx: f32 = gx1 * (a1 - a0) + gx2 * (a2 - a0);
+        gy: f32 = gy1 * (a1 - a0) + gy2 * (a2 - a0);
+        gz: f32 = gz1 * (a1 - a0) + gz2 * (a2 - a0);
+        gw: f32 = a0 - p0[0] * gx - p0[1] * gy - p0[2] * gz;
         q[0] = q[0] + w * (gx * gx);
         q[1] = q[1] + w * (gy * gy);
         q[2] = q[2] + w * (gz * gz);
@@ -2101,8 +2101,8 @@ fn from_attributes<a, b>(p0: (&a f32[]), p1: (&a f32[]), p2: (&a f32[]), va: (&b
     return q;
 }
 
-pub fn quadric_eval<a>(q: (&a f32[]), at: u64, x: f32, y: f32, z: f32) -> f32 {
-    two: f32 := 2.0;
+pub fn quadric_eval<a>(q: &a f32[], at: u64, x: f32, y: f32, z: f32) -> f32 {
+    two: f32 = 2.0;
     mut rx: f32 = (q[at + 6] + q[at + 3] * y) * two;
     mut ry: f32 = (q[at + 7] + q[at + 5] * z) * two;
     mut rz: f32 = (q[at + 8] + q[at + 4] * x) * two;
@@ -2115,20 +2115,20 @@ pub fn quadric_eval<a>(q: (&a f32[]), at: u64, x: f32, y: f32, z: f32) -> f32 {
 // The quadric state after meshopt_simplify's fill passes: vertex quadrics, attribute quadrics and
 // gradients (empty without attributes), rescaled positions and attributes, and the scale.
 pub struct Quadrics {
-    vertex: f32[],
-    attribute: f32[],
-    gradients: f32[],
-    positions: f32[],
-    attributes: f32[],
-    attribute_count: u64,
-    scale: f32
+    pub vertex: f32[],
+    pub attribute: f32[],
+    pub gradients: f32[],
+    pub positions: f32[],
+    pub attributes: f32[],
+    pub attribute_count: u64,
+    pub scale: f32
 }
 
-fn opposite_vertex<a, b>(adj: (&a Adjacency3), a: u64, b: u64, remap: (&b u64[]), wedge: (&b u64[])) -> u64 {
-    mut v = a;
+fn opposite_vertex<a, b>(adj: &a Adjacency3, a: u64, b: u64, remap: &b u64[], wedge: &b u64[]) -> u64 {
+    mut v := a;
     mut r: u64 = NONE32;
     while true {
-        mut k = adj.offsets[v];
+        mut k := adj.offsets[v];
         while k < adj.offsets[v + 1] {
             if remap[adj.next[k]] == remap[b] {
                 if r == NONE32 {
@@ -2152,23 +2152,23 @@ fn opposite_vertex<a, b>(adj: (&a Adjacency3), a: u64, b: u64, remap: (&b u64[])
 
 // attributes: `count` floats per original vertex at `astride` floats apart, weighted by `weights`
 // (zero weights are dropped, as meshoptimizer does).
-pub fn fill_quadrics<a, b, c>(p: (&a Prepared), positions: (&b f32[]), stride: u64, attrs: (&c f32[]), astride: u64, weights: (&c f32[]), lock: (&a u8[]), options: u64) -> Quadrics {
+pub fn fill_quadrics<a, b, c>(p: &a Prepared, positions: &b f32[], stride: u64, attrs: &c f32[], astride: u64, weights: &c f32[], lock: &a u8[], options: u64) -> Quadrics {
     n := p.vertex_count;
     rescaled := rescale_positions(&positions, stride, n, &p.sparse_remap);
-    mut pos = f32[];
+    mut pos := f32[];
     for i in n * 3 {
         pos.push(rescaled[4 + i]);
     }
-    mut used = u64[];
+    mut used := u64[];
     for k in weights.len() {
         if weights[k] > 0.0 {
             used.push(k);
         }
     }
     acount := used.len();
-    mut va = f32[];
+    mut va := f32[];
     for i in n {
-        mut ri = i;
+        mut ri := i;
         if p.sparse_remap.len() != 0 {
             ri = p.sparse_remap[i];
         }
@@ -2177,7 +2177,7 @@ pub fn fill_quadrics<a, b, c>(p: (&a Prepared), positions: (&b f32[]), stride: u
             va.push(attrs[ri * astride + rk] * weights[rk]);
         }
     }
-    mut vq = fzero(n * QN);
+    mut vq := fzero(n * QN);
     idx := &p.indices;
     // fillFaceQuadrics
     mut f: u64 = 0;
@@ -2188,7 +2188,7 @@ pub fn fill_quadrics<a, b, c>(p: (&a Prepared), positions: (&b f32[]), stride: u
         p0 := pt(&pos, i0);
         p1 := pt(&pos, i1);
         p2 := pt(&pos, i2);
-        one: f32 := 1.0;
+        one: f32 = 1.0;
         q := from_triangle(&p0, &p1, &p2, one);
         qadd(&mut vq, p.remap[i0] * QN, &q, 0);
         qadd(&mut vq, p.remap[i1] * QN, &q, 0);
@@ -2207,16 +2207,16 @@ pub fn fill_quadrics<a, b, c>(p: (&a Prepared), positions: (&b f32[]), stride: u
         if p.remap[i] != i {
             continue;
         }
-        mut ri = i;
+        mut ri := i;
         if p.sparse_remap.len() != 0 {
             ri = p.sparse_remap[i];
         }
-        priority := (lock.len() != 0) && ((lock[ri] & VERTEX_PRIORITY) != 0);
-        mut fw = factor;
+        priority := (lock.len() != 0) && ((lock[ri].u64() & VERTEX_PRIORITY) != 0);
+        mut fw := factor;
         if priority {
             fw = 1.0;
         }
-        w: f32 := vq[i * QN + 10] * fw;
+        w: f32 = vq[i * QN + 10] * fw;
         q := from_point(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], w);
         qadd(&mut vq, i * QN, &q, 0);
     }
@@ -2254,8 +2254,8 @@ pub fn fill_quadrics<a, b, c>(p: (&a Prepared), positions: (&b f32[]), stride: u
             p0 := pt(&pos, i0);
             p1 := pt(&pos, i1);
             p2 := pt(&pos, i2);
-            mut q = from_triangle_edge(&p0, &p1, &p2, weight);
-            mut qt = from_triangle(&p0, &p1, &p2, weight);
+            mut q := from_triangle_edge(&p0, &p1, &p2, weight);
+            mut qt := from_triangle(&p0, &p1, &p2, weight);
             qt[10] = 0.0;
             qadd(&mut q, 0, &qt, 0);
             qadd(&mut vq, p.remap[i0] * QN, &q, 0);
@@ -2266,7 +2266,7 @@ pub fn fill_quadrics<a, b, c>(p: (&a Prepared), positions: (&b f32[]), stride: u
     // fillFoldQuadrics
     if (options & SIMPLIFY_PRESERVE_FOLDS) != 0 {
         for i0 in n {
-            mut k = p.adjacency.offsets[i0];
+            mut k := p.adjacency.offsets[i0];
             while k < p.adjacency.offsets[i0 + 1] {
                 i1 := p.adjacency.next[k];
                 i2 := p.adjacency.prev[k];
@@ -2297,17 +2297,17 @@ pub fn fill_quadrics<a, b, c>(p: (&a Prepared), positions: (&b f32[]), stride: u
                 ox := p30y * p10z - p30z * p10y;
                 oy := p30z * p10x - p30x * p10z;
                 oz := p30x * p10y - p30y * p10x;
-                nsq: f32 := nx * nx + ny * ny + nz * nz;
-                osq: f32 := ox * ox + oy * oy + oz * oz;
-                nl: f32 := nsq.sqrt();
-                ol: f32 := osq.sqrt();
-                lim: f32 := -0.85;
-                dot: f32 := nx * ox + ny * oy + nz * oz;
+                nsq: f32 = nx * nx + ny * ny + nz * nz;
+                osq: f32 = ox * ox + oy * oy + oz * oz;
+                nl: f32 = nsq.sqrt();
+                ol: f32 = osq.sqrt();
+                lim: f32 = -0.85;
+                dot: f32 = nx * ox + ny * oy + nz * oz;
                 if dot >= lim * nl * ol {
                     continue;
                 }
-                one: f32 := 1.0;
-                mut q = from_triangle_edge(&p0, &p1, &p2, one);
+                one: f32 = 1.0;
+                mut q := from_triangle_edge(&p0, &p1, &p2, one);
                 qo := from_triangle_edge(&p0, &p1, &p3, one);
                 qadd(&mut q, 0, &qo, 0);
                 qadd(&mut vq, p.remap[i0] * QN, &q, 0);
@@ -2316,8 +2316,8 @@ pub fn fill_quadrics<a, b, c>(p: (&a Prepared), positions: (&b f32[]), stride: u
         }
     }
     // fillAttributeQuadrics
-    mut aq = f32[];
-    mut ag = f32[];
+    mut aq := f32[];
+    mut ag := f32[];
     if acount != 0 {
         aq = fzero(n * QN);
         ag = fzero(n * acount * 4);
@@ -2354,11 +2354,11 @@ fn has_opposite(a: u64, b: u64) -> u64 {
     return table[a * 6 + b];
 }
 
-fn quadric_error<a>(q: (&a f32[]), at: u64, x: f32, y: f32, z: f32) -> f32 {
+fn quadric_error<a>(q: &a f32[], at: u64, x: f32, y: f32, z: f32) -> f32 {
     r := quadric_eval(&q, at, x, y, z);
     mut s: f32 = 0.0;
     if q[at + 10] != 0.0 {
-        one: f32 := 1.0;
+        one: f32 = 1.0;
         s = one / q[at + 10];
     }
     return r.abs() * s;
@@ -2366,14 +2366,14 @@ fn quadric_error<a>(q: (&a f32[]), at: u64, x: f32, y: f32, z: f32) -> f32 {
 
 // quadricError with attributes: q at qa, gradients g at ga (4 per attribute), position (x,y,z),
 // attribute values va at vb.
-fn quadric_error_attr<a>(st: (&a Quadrics), v: u64, t: u64, clamped: bool) -> f32 {
+fn quadric_error_attr<a>(st: &a Quadrics, v: u64, t: u64, clamped: bool) -> f32 {
     acount := st.attribute_count;
     qa := v * QN;
     x := st.positions[t * 3];
     y := st.positions[t * 3 + 1];
     z := st.positions[t * 3 + 2];
-    mut r = quadric_eval(&st.attribute, qa, x, y, z);
-    two: f32 := 2.0;
+    mut r := quadric_eval(&st.attribute, qa, x, y, z);
+    two: f32 = 2.0;
     for k in acount {
         a := st.attributes[t * acount + k];
         g0 := (v * acount + k) * 4;
@@ -2381,7 +2381,7 @@ fn quadric_error_attr<a>(st: (&a Quadrics), v: u64, t: u64, clamped: bool) -> f3
         gy := st.gradients[g0 + 1];
         gz := st.gradients[g0 + 2];
         gw := st.gradients[g0 + 3];
-        g: f32 := x * gx + y * gy + z * gz + gw;
+        g: f32 = x * gx + y * gy + z * gz + gw;
         r = r + a * (a * st.attribute[qa + 10] - two * g);
     }
     e := r.abs();
@@ -2391,7 +2391,7 @@ fn quadric_error_attr<a>(st: (&a Quadrics), v: u64, t: u64, clamped: bool) -> f3
     return e;
 }
 
-fn complex_target<a>(p: (&a Prepared), v: u64, target: u64) -> u64 {
+fn complex_target<a>(p: &a Prepared, v: u64, target: u64) -> u64 {
     r := p.remap[target];
     if (p.edge_loop[v] != NONE32) && (p.remap[p.edge_loop[v]] == r) {
         return p.edge_loop[v];
@@ -2402,7 +2402,7 @@ fn complex_target<a>(p: (&a Prepared), v: u64, target: u64) -> u64 {
     return target;
 }
 
-fn triangle_flip<a>(pos: (&a f32[]), a: u64, b: u64, c: u64, d: u64) -> bool {
+fn triangle_flip<a>(pos: &a f32[], a: u64, b: u64, c: u64, d: u64) -> bool {
     ax := pos[a * 3];
     ay := pos[a * 3 + 1];
     az := pos[a * 3 + 2];
@@ -2421,16 +2421,16 @@ fn triangle_flip<a>(pos: (&a f32[]), a: u64, b: u64, c: u64, d: u64) -> bool {
     nbdx := eby * edz - ebz * edy;
     nbdy := ebz * edx - ebx * edz;
     nbdz := ebx * edy - eby * edx;
-    ndp: f32 := nbcx * nbdx + nbcy * nbdy + nbcz * nbdz;
-    abc: f32 := nbcx * nbcx + nbcy * nbcy + nbcz * nbcz;
-    abd: f32 := nbdx * nbdx + nbdy * nbdy + nbdz * nbdz;
-    quarter: f32 := 0.25;
-    prod: f32 := abc * abd;
+    ndp: f32 = nbcx * nbdx + nbcy * nbdy + nbcz * nbdz;
+    abc: f32 = nbcx * nbcx + nbcy * nbcy + nbcz * nbcz;
+    abd: f32 = nbdx * nbdx + nbdy * nbdy + nbdz * nbdz;
+    quarter: f32 = 0.25;
+    prod: f32 = abc * abd;
     return ndp <= quarter * prod.sqrt();
 }
 
-fn triangle_flips<a, b>(adj: (&a Adjacency3), pos: (&b f32[]), cremap: (&b u64[]), i0: u64, i1: u64) -> bool {
-    mut k = adj.offsets[i0];
+fn triangle_flips<a, b>(adj: &a Adjacency3, pos: &b f32[], cremap: &b u64[], i0: u64, i1: u64) -> bool {
+    mut k := adj.offsets[i0];
     while k < adj.offsets[i0 + 1] {
         a := cremap[adj.next[k]];
         b := cremap[adj.prev[k]];
@@ -2446,49 +2446,49 @@ fn triangle_flips<a, b>(adj: (&a Adjacency3), pos: (&b f32[]), cremap: (&b u64[]
 }
 
 pub struct Simplified {
-    indices: u64[],
-    error: f32
+    pub indices: u64[],
+    pub error: f32
 }
 
 // meshopt_simplifyWithAttributes (and meshopt_simplify with no attributes). Prune and the
 // internal solve/debug flags are not supported (None).
-pub fn simplify<a, b, c>(indices: (&a u64[]), positions: (&b f32[]), vertex_count: u64, stride: u64, attrs: (&c f32[]), astride: u64, weights: (&c f32[]), lock: (&a u8[]), target_index_count: u64, target_error: f32, options: u64) -> Simplified? {
+pub fn simplify<a, b, c>(indices: &a u64[], positions: &b f32[], vertex_count: u64, stride: u64, attrs: &c f32[], astride: u64, weights: &c f32[], lock: &a u8[], target_index_count: u64, target_error: f32, options: u64) -> Simplified? {
     if (options & SIMPLIFY_PRUNE) != 0 {
         return None;
     }
     p := simplify_prepare(&indices, &positions, vertex_count, stride, &lock, options);
-    mut st = fill_quadrics(&p, &positions, stride, &attrs, astride, &weights, &lock, options);
+    mut st := fill_quadrics(&p, &positions, stride, &attrs, astride, &weights, &lock, options);
     n := p.vertex_count;
-    mut result = p.indices.copy();
-    mut loops = p.edge_loop.copy();
-    mut loopback = p.edge_loopback.copy();
-    mut kinds = p.kind.copy();
-    mut adj = Adjacency3 { offsets: u64[], next: u64[], prev: u64[] };
+    mut result := p.indices.copy();
+    mut loops := p.edge_loop.copy();
+    mut loopback := p.edge_loopback.copy();
+    mut kinds := p.kind.copy();
+    mut adj := Adjacency3 { offsets: u64[], next: u64[], prev: u64[] };
     clamped := (options & SIMPLIFY_ERROR_CLAMPED) != 0;
     mut error_scale: f32 = 1.0;
     if (options & SIMPLIFY_ERROR_ABSOLUTE) != 0 {
         error_scale = st.scale;
     }
-    error_limit: f32 := (target_error * target_error) / (error_scale * error_scale);
-    mut result_count = result.len();
+    error_limit: f32 = (target_error * target_error) / (error_scale * error_scale);
+    mut result_count := result.len();
     mut result_error: f32 = 0.0;
     mut vertex_error: f32 = 0.0;
     acount := st.attribute_count;
     big := flt_max();
-    mut cremap = u64[];
-    mut clocked = u8[];
+    mut cremap := u64[];
+    mut clocked := u8[];
     for i in n {
         cremap.push(i);
         clocked.push(0);
     }
     // The current state as a Prepared view for helpers that read loops.
-    mut state = Prepared { indices: u64[], vertex_count: n, sparse_remap: u64[], adjacency: Adjacency3 { offsets: u64[], next: u64[], prev: u64[] }, remap: p.remap.copy(), wedge: p.wedge.copy(), kind: kinds.copy(), edge_loop: u64[], edge_loopback: u64[] };
+    mut state := Prepared { indices: u64[], vertex_count: n, sparse_remap: u64[], adjacency: Adjacency3 { offsets: u64[], next: u64[], prev: u64[] }, remap: p.remap.copy(), wedge: p.wedge.copy(), kind: kinds.copy(), edge_loop: u64[], edge_loopback: u64[] };
     while result_count > target_index_count {
         update_adjacency(&mut adj, &result, result_count, n, &p.remap);
         // pickEdgeCollapses
-        mut cv0 = u64[];
-        mut cv1 = u64[];
-        mut cbidi = u64[];
+        mut cv0 := u64[];
+        mut cv1 := u64[];
+        mut cbidi := u64[];
         nexte := u64[1, 2, 0];
         mut f: u64 = 0;
         while f < result_count {
@@ -2536,13 +2536,13 @@ pub fn simplify<a, b, c>(indices: (&a u64[]), positions: (&b f32[]), vertex_coun
         state.edge_loop = loops.copy();
         state.edge_loopback = loopback.copy();
         // rankEdgeCollapses
-        mut cerr = f32[];
+        mut cerr := f32[];
         for ci in count {
             i0 := cv0[ci];
             i1 := cv1[ci];
             bidi := cbidi[ci] != 0;
-            mut ei = quadric_error(&st.vertex, p.remap[i0] * QN, st.positions[i1 * 3], st.positions[i1 * 3 + 1], st.positions[i1 * 3 + 2]);
-            mut ej = big;
+            mut ei := quadric_error(&st.vertex, p.remap[i0] * QN, st.positions[i1 * 3], st.positions[i1 * 3 + 1], st.positions[i1 * 3 + 2]);
+            mut ej := big;
             if bidi {
                 ej = quadric_error(&st.vertex, p.remap[i1] * QN, st.positions[i0 * 3], st.positions[i0 * 3 + 1], st.positions[i0 * 3 + 2]);
             }
@@ -2553,7 +2553,7 @@ pub fn simplify<a, b, c>(indices: (&a u64[]), positions: (&b f32[]), vertex_coun
                 }
                 if kinds[i0] == KIND_SEAM {
                     s0 := p.wedge[i0];
-                    mut s1 = loops[s0];
+                    mut s1 := loops[s0];
                     if loops[i0] == i1 {
                         s1 = loopback[s0];
                     }
@@ -2566,7 +2566,7 @@ pub fn simplify<a, b, c>(indices: (&a u64[]), positions: (&b f32[]), vertex_coun
                     }
                 } else {
                     if (kinds[i0] == KIND_COMPLEX) || (kinds[i0] == KIND_FRINGE) {
-                        mut v = p.wedge[i0];
+                        mut v := p.wedge[i0];
                         while v != i0 {
                             t := complex_target(&state, v, i1);
                             ei = ei + quadric_error_attr(&st, v, t, clamped);
@@ -2574,7 +2574,7 @@ pub fn simplify<a, b, c>(indices: (&a u64[]), positions: (&b f32[]), vertex_coun
                         }
                     }
                     if ((kinds[i1] == KIND_COMPLEX) || (kinds[i1] == KIND_FRINGE)) && bidi {
-                        mut v = p.wedge[i1];
+                        mut v := p.wedge[i1];
                         while v != i1 {
                             t := complex_target(&state, v, i0);
                             ej = ej + quadric_error_attr(&st, v, t, clamped);
@@ -2594,14 +2594,14 @@ pub fn simplify<a, b, c>(indices: (&a u64[]), positions: (&b f32[]), vertex_coun
             }
         }
         // sortEdgeCollapses: 12-bit buckets of the error bits (sign dropped), stable.
-        mut hist = u64[];
+        mut hist := u64[];
         for i in 2560 {
             hist.push(0);
         }
-        mut keys = u64[];
+        mut keys := u64[];
         for ci in count {
-            bitsv := f32_bits(cerr[ci]);
-            mut key = ((bitsv << 1) & 4294967295) >> 20;
+            bitsv := cerr[ci].exact_bits().u64();
+            mut key := ((bitsv << 1) & 4294967295) >> 20;
             if 2559 < key {
                 key = 2559;
             }
@@ -2614,7 +2614,7 @@ pub fn simplify<a, b, c>(indices: (&a u64[]), positions: (&b f32[]), vertex_coun
             hist[i] = sum;
             sum += c;
         }
-        mut order = u64[];
+        mut order := u64[];
         for ci in count {
             order.push(0);
         }
@@ -2630,8 +2630,8 @@ pub fn simplify<a, b, c>(indices: (&a u64[]), positions: (&b f32[]), vertex_coun
         }
         mut edge_collapses: u64 = 0;
         mut tri_collapses: u64 = 0;
-        mut edge_goal = goal / 2;
-        onehalf: f32 := 1.5;
+        mut edge_goal := goal / 2;
+        onehalf: f32 = 1.5;
         for oi in count {
             ci := order[oi];
             err := cerr[ci];
@@ -2641,7 +2641,7 @@ pub fn simplify<a, b, c>(indices: (&a u64[]), positions: (&b f32[]), vertex_coun
             if tri_collapses >= goal {
                 break;
             }
-            mut error_goal = big;
+            mut error_goal := big;
             if edge_goal < count {
                 error_goal = onehalf * cerr[order[edge_goal]];
             }
@@ -2662,7 +2662,7 @@ pub fn simplify<a, b, c>(indices: (&a u64[]), positions: (&b f32[]), vertex_coun
             }
             if (kind == KIND_COMPLEX) || (kind == KIND_FRINGE) {
                 cremap[i0] = i1;
-                mut v = p.wedge[i0];
+                mut v := p.wedge[i0];
                 while v != i0 {
                     cremap[v] = complex_target(&state, v, i1);
                     v = p.wedge[v];
@@ -2670,7 +2670,7 @@ pub fn simplify<a, b, c>(indices: (&a u64[]), positions: (&b f32[]), vertex_coun
             } else {
                 if kind == KIND_SEAM {
                     s0 := p.wedge[i0];
-                    mut s1 = loops[s0];
+                    mut s1 := loops[s0];
                     if loops[i0] == i1 {
                         s1 = loopback[s0];
                     }
@@ -2781,7 +2781,7 @@ pub fn simplify<a, b, c>(indices: (&a u64[]), positions: (&b f32[]), vertex_coun
         }
         result_count = write;
     }
-    mut out = u64[];
+    mut out := u64[];
     for i in result_count {
         if p.sparse_remap.len() != 0 {
             out.push(p.sparse_remap[result[i]]);
@@ -2797,12 +2797,12 @@ pub fn simplify<a, b, c>(indices: (&a u64[]), positions: (&b f32[]), vertex_coun
 // meshopt_computeClusterBounds: bounds of an arbitrary triangle cluster (up to 512 triangles).
 // The corner list is built with meshoptimizer's 512-entry direct-mapped dedup cache, so it can hold
 // repeats exactly as the C++ does.
-pub fn compute_cluster_bounds<a, b>(indices: (&a u64[]), positions: (&b f32[]), stride: u64) -> Bounds {
-    mut cache = u64[];
+pub fn compute_cluster_bounds<a, b>(indices: &a u64[], positions: &b f32[], stride: u64) -> Bounds {
+    mut cache := u64[];
     for i in 512 {
         cache.push(NONE32);
     }
-    mut corners = u64[];
+    mut corners := u64[];
     for i in indices.len() {
         v := indices[i];
         slot := v & 511;
@@ -2815,23 +2815,23 @@ pub fn compute_cluster_bounds<a, b>(indices: (&a u64[]), positions: (&b f32[]), 
 }
 
 // meshopt_extractMeshletIndices: local vertex list and byte triangles for a cluster's indices.
-pub fn extract_meshlet_indices<a>(indices: (&a u64[])) -> Meshlets {
-    mut cache = i64[];
+pub fn extract_meshlet_indices<a>(indices: &a u64[]) -> Meshlets {
+    mut cache := i64[];
     for i in 1024 {
         cache.push(-1);
     }
-    mut vertices = u64[];
-    mut triangles = u8[];
+    mut vertices := u64[];
+    mut triangles := u8[];
     for i in indices.len() {
         v := indices[i];
         key := v & 1023;
         c := cache[key];
-        if (c >= 0) && (vertices[u64(c)] == v) {
-            triangles.push(u64(c));
+        if (c >= 0) && (vertices[c.u64()] == v) {
+            triangles.push(c.u64());
             continue;
         }
         if c < 0 {
-            cache[key] = i64(vertices.len());
+            cache[key] = vertices.len().i64();
             triangles.push(vertices.len());
             vertices.push(v);
             continue;
@@ -2839,17 +2839,17 @@ pub fn extract_meshlet_indices<a>(indices: (&a u64[])) -> Meshlets {
         mut pos: i64 = -1;
         for j in vertices.len() {
             if (pos < 0) && (vertices[j] == v) {
-                pos = i64(j);
+                pos = j.i64();
             }
         }
         if pos < 0 {
-            pos = i64(vertices.len());
+            pos = vertices.len().i64();
             vertices.push(v);
         }
         cache[key] = pos;
-        triangles.push(u64(pos));
+        triangles.push(pos.u64());
     }
-    mut ms = Meshlet[];
+    mut ms := Meshlet[];
     ms.push(Meshlet { vertex_offset: 0, triangle_offset: 0, vertex_count: vertices.len(), triangle_count: indices.len() / 3 });
     return Meshlets { meshlets: ms, vertices: vertices, triangles: triangles };
 }
@@ -2857,33 +2857,33 @@ pub fn extract_meshlet_indices<a>(indices: (&a u64[])) -> Meshlets {
 // meshopt_optimizeMeshletLevel: reorders a meshlet's triangles for locality (cache timestamps are
 // 8-bit and wrap, as in C), rotates triangles at level >= 1, and renumbers the local vertices in
 // first-use order. Returns the new vertex list and triangles.
-pub fn optimize_meshlet_level<a, b>(vertices: (&a u64[]), triangles: (&b u8[]), level: u64) -> Meshlets {
+pub fn optimize_meshlet_level<a, b>(vertices: &a u64[], triangles: &b u8[], level: u64) -> Meshlets {
     vc := vertices.len();
     tc := triangles.len() / 3;
-    mut idx = triangles.copy();
-    mut cache = u64[];
-    mut valence = u64[];
+    mut idx := triangles.copy();
+    mut cache := u64[];
+    mut valence := u64[];
     for i in vc {
         cache.push(0);
         valence.push(0);
     }
     mut cache_last: u64 = 128;
-    cutoff: u64 := 3;
+    cutoff: u64 = 3;
     for i in tc * 3 {
-        valence[idx[i]] = valence[idx[i]] + 1;
+        valence[idx[i].u64()] = valence[idx[i].u64()] + 1;
     }
     for i in tc {
         mut next: i64 = -1;
         mut next_score: i64 = -1;
         mut edges: u64 = 0;
-        mut j = i;
+        mut j := i;
         while j < tc {
-            a := idx[j * 3];
-            b := idx[j * 3 + 1];
-            c := idx[j * 3 + 2];
-            ad := wrapping_sub(cache_last, cache[a]) & 255;
-            bd := wrapping_sub(cache_last, cache[b]) & 255;
-            cd := wrapping_sub(cache_last, cache[c]) & 255;
+            a := idx[j * 3].u64();
+            b := idx[j * 3 + 1].u64();
+            c := idx[j * 3 + 2].u64();
+            ad := cache_last.wrap_sub(cache[a]) & 255;
+            bd := cache_last.wrap_sub(cache[b]) & 255;
+            cd := cache_last.wrap_sub(cache[c]) & 255;
             mut matchc: i64 = 0;
             if ad < cutoff {
                 matchc += 1;
@@ -2895,17 +2895,17 @@ pub fn optimize_meshlet_level<a, b>(vertices: (&a u64[]), triangles: (&b u8[]), 
                 matchc += 1;
             }
             if level != 0 {
-                mut vmin = valence[a];
+                mut vmin := valence[a];
                 if valence[b] < vmin {
                     vmin = valence[b];
                 }
                 if valence[c] < vmin {
                     vmin = valence[c];
                 }
-                mut score = matchc * 1024 + (1023 - i64(ad) - i64(bd) - i64(cd));
-                score = score * 256 + (255 - i64(vmin));
+                mut score := matchc * 1024 + (1023 - ad.i64() - bd.i64() - cd.i64());
+                score = score * 256 + (255 - vmin.i64());
                 if score > next_score {
-                    next = i64(j);
+                    next = j.i64();
                     next_score = score;
                 }
                 if matchc >= 2 {
@@ -2916,7 +2916,7 @@ pub fn optimize_meshlet_level<a, b>(vertices: (&a u64[]), triangles: (&b u8[]), 
                 }
             } else {
                 if matchc > next_score {
-                    next = i64(j);
+                    next = j.i64();
                     next_score = matchc;
                 }
                 if matchc >= 2 {
@@ -2925,11 +2925,11 @@ pub fn optimize_meshlet_level<a, b>(vertices: (&a u64[]), triangles: (&b u8[]), 
             }
             j += 1;
         }
-        n := u64(next);
+        n := next.u64();
         a := idx[n * 3];
         b := idx[n * 3 + 1];
         c := idx[n * 3 + 2];
-        mut k = n * 3 + 2;
+        mut k := n * 3 + 2;
         while k >= i * 3 + 3 {
             idx[k] = idx[k - 3];
             k -= 1;
@@ -2938,32 +2938,32 @@ pub fn optimize_meshlet_level<a, b>(vertices: (&a u64[]), triangles: (&b u8[]), 
         idx[i * 3 + 1] = b;
         idx[i * 3 + 2] = c;
         cache_last = (cache_last + 1) & 255;
-        cache[a] = cache_last;
-        cache[b] = cache_last;
-        cache[c] = cache_last;
-        valence[a] = valence[a] - 1;
-        valence[b] = valence[b] - 1;
-        valence[c] = valence[c] - 1;
+        cache[a.u64()] = cache_last;
+        cache[b.u64()] = cache_last;
+        cache[c.u64()] = cache_last;
+        valence[a.u64()] = valence[a.u64()] - 1;
+        valence[b.u64()] = valence[b.u64()] - 1;
+        valence[c.u64()] = valence[c.u64()] - 1;
     }
     if level >= 1 {
         for i in vc {
             cache[i] = 0;
         }
         for i in tc {
-            mut a = idx[i * 3];
-            mut b = idx[i * 3 + 1];
-            mut c = idx[i * 3 + 2];
-            if (cache[a] == 0) && (cache[b] != 0) && (cache[c] == 0) {
+            mut a := idx[i * 3];
+            mut b := idx[i * 3 + 1];
+            mut c := idx[i * 3 + 2];
+            if (cache[a.u64()] == 0) && (cache[b.u64()] != 0) && (cache[c.u64()] == 0) {
                 t := a;
                 a = b;
                 b = c;
                 c = t;
             } else {
-                if (cache[a] == 0) && (cache[b] == 0) && (cache[c] == 0) {
-                    mut needab = false;
-                    mut needbc = false;
-                    mut needca = false;
-                    mut j = i + 1;
+                if (cache[a.u64()] == 0) && (cache[b.u64()] == 0) && (cache[c.u64()] == 0) {
+                    mut needab := false;
+                    mut needbc := false;
+                    mut needca := false;
+                    mut j := i + 1;
                     while (j < tc) && (j <= i + cutoff) {
                         oa := idx[j * 3];
                         ob := idx[j * 3 + 1];
@@ -2991,25 +2991,25 @@ pub fn optimize_meshlet_level<a, b>(vertices: (&a u64[]), triangles: (&b u8[]), 
             idx[i * 3] = a;
             idx[i * 3 + 1] = b;
             idx[i * 3 + 2] = c;
-            cache[a] = 1;
-            cache[b] = 1;
-            cache[c] = 1;
+            cache[a.u64()] = 1;
+            cache[b.u64()] = 1;
+            cache[c.u64()] = 1;
         }
     }
-    mut remap = i64[];
+    mut remap := i64[];
     for i in vc {
         remap.push(-1);
     }
-    mut order = u64[];
+    mut order := u64[];
     for i in tc * 3 {
         t := idx[i];
-        if remap[t] < 0 {
-            remap[t] = i64(order.len());
-            order.push(vertices[t]);
+        if remap[t.u64()] < 0 {
+            remap[t.u64()] = order.len().i64();
+            order.push(vertices[t.u64()]);
         }
-        idx[i] = u64(remap[t]);
+        idx[i] = remap[t.u64()].u64();
     }
-    mut ms = Meshlet[];
+    mut ms := Meshlet[];
     ms.push(Meshlet { vertex_offset: 0, triangle_offset: 0, vertex_count: order.len(), triangle_count: tc });
     return Meshlets { meshlets: ms, vertices: order, triangles: idx };
 }
@@ -3018,25 +3018,25 @@ pub fn optimize_meshlet_level<a, b>(vertices: (&a u64[]), triangles: (&b u8[]), 
 
 // computeVertexIds: quantises the rescaled positions (at pos[4 + 3i]) to a grid; locked vertices get
 // a unique id outside the grid range.
-fn grid_ids<a, b>(pos: (&a f32[]), lock: (&b u8[]), n: u64, grid: i64) -> u64[] {
-    cell_scale: f32 := f32(grid - 1);
-    half: f32 := 0.5;
-    mut ids = u64[];
+fn grid_ids<a, b>(pos: &a f32[], lock: &b u8[], n: u64, grid: i64) -> u64[] {
+    cell_scale: f32 = (grid - 1).f32();
+    half: f32 = 0.5;
+    mut ids := u64[];
     for i in n {
-        if (lock.len() != 0) && ((lock[i] & VERTEX_LOCK) != 0) {
+        if (lock.len() != 0) && ((lock[i].u64() & VERTEX_LOCK) != 0) {
             ids.push((1 << 30) | i);
             continue;
         }
-        xi := u64(i64(pos[4 + i * 3] * cell_scale + half));
-        yi := u64(i64(pos[4 + i * 3 + 1] * cell_scale + half));
-        zi := u64(i64(pos[4 + i * 3 + 2] * cell_scale + half));
+        xi := (pos[4 + i * 3] * cell_scale + half).i64().u64();
+        yi := (pos[4 + i * 3 + 1] * cell_scale + half).i64().u64();
+        zi := (pos[4 + i * 3 + 2] * cell_scale + half).i64().u64();
         ids.push((xi << 20) | (yi << 10) | zi);
     }
     return ids;
 }
 
 // countTriangles: triangles whose three vertices land in distinct grid cells.
-fn grid_triangles<a, b>(ids: (&a u64[]), indices: (&b u64[])) -> u64 {
+fn grid_triangles<a, b>(ids: &a u64[], indices: &b u64[]) -> u64 {
     mut result: u64 = 0;
     for t in indices.len() / 3 {
         id0 := ids[indices[t * 3]];
@@ -3051,8 +3051,8 @@ fn grid_triangles<a, b>(ids: (&a u64[]), indices: (&b u64[])) -> u64 {
 
 // Three-point interpolation search step ("revenge of interpolation search").
 fn interpolate(y: f32, x0: f32, y0: f32, x1: f32, y1: f32, x2: f32, y2: f32) -> f32 {
-    num: f32 := (y1 - y) * (x1 - x2) * (x1 - x0) * (y2 - y0);
-    den: f32 := (y2 - y) * (x1 - x2) * (y0 - y1) + (y0 - y) * (x1 - x0) * (y1 - y2);
+    num: f32 = (y1 - y) * (x1 - x2) * (x1 - x0) * (y2 - y0);
+    den: f32 = (y2 - y) * (x1 - x2) * (y0 - y1) + (y0 - y) * (x1 - x0) * (y1 - y2);
     mut step: f32 = 0.0;
     if den != 0.0 {
         step = num / den;
@@ -3060,18 +3060,18 @@ fn interpolate(y: f32, x0: f32, y0: f32, x1: f32, y1: f32, x2: f32, y2: f32) -> 
     return x1 + step;
 }
 
-fn position_of<a>(pos: (&a f32[]), v: u64) -> f32[] {
+fn position_of<a>(pos: &a f32[], v: u64) -> f32[] {
     return f32[pos[4 + v * 3], pos[4 + v * 3 + 1], pos[4 + v * 3 + 2]];
 }
 
 // meshopt_simplifySloppy: clusters vertices on the coarsest grid that keeps at least
 // target_index_count / 3 triangles (guided interpolation, then binary search), collapses each cell to
 // its least-error vertex and drops degenerate and duplicate triangles. `lock` may be empty.
-pub fn simplify_sloppy<a, b, c>(indices: (&a u64[]), positions: (&b f32[]), vertex_count: u64, stride: u64, lock: (&c u8[]), target_index_count: u64, target_error: f32) -> Simplified {
+pub fn simplify_sloppy<a, b, c>(indices: &a u64[], positions: &b f32[], vertex_count: u64, stride: u64, lock: &c u8[], target_index_count: u64, target_error: f32) -> Simplified {
     target_cell_count := target_index_count / 6;
     target_triangles := target_index_count / 3;
     pos := rescale_positions(&positions, stride, vertex_count, &u64[]);
-    passes: u64 := 5;
+    passes: u64 = 5;
     mut clamped_error: f32 = 1.0;
     if target_error < 0.001 {
         clamped_error = 0.001;
@@ -3080,23 +3080,23 @@ pub fn simplify_sloppy<a, b, c>(indices: (&a u64[]), positions: (&b f32[]), vert
             clamped_error = target_error;
         }
     }
-    one: f32 := 1.0;
-    mut min_grid: i64 = i64(one / clamped_error);
+    one: f32 = 1.0;
+    mut min_grid: i64 = (one / clamped_error).i64();
     mut max_grid: i64 = 1025;
     mut min_triangles: u64 = 0;
-    mut max_triangles = indices.len() / 3;
+    mut max_triangles := indices.len() / 3;
     if (min_grid > 1) || (lock.len() != 0) {
         ids := grid_ids(&pos, &lock, vertex_count, min_grid);
         min_triangles = grid_triangles(&ids, &indices);
     }
-    half: f32 := 0.5;
-    guess: f32 := f32(i64(target_cell_count));
-    mut next_grid: i64 = i64(guess.sqrt() + half);
+    half: f32 = 0.5;
+    guess: f32 = target_cell_count.i64().f32();
+    mut next_grid: i64 = (guess.sqrt() + half).i64();
     for pass in 10 + passes {
         if (min_triangles >= target_triangles) || (max_grid - min_grid <= 1) {
             break;
         }
-        mut grid = next_grid;
+        mut grid := next_grid;
         if grid <= min_grid {
             grid = min_grid + 1;
         } else {
@@ -3106,7 +3106,7 @@ pub fn simplify_sloppy<a, b, c>(indices: (&a u64[]), positions: (&b f32[]), vert
         }
         ids := grid_ids(&pos, &lock, vertex_count, grid);
         triangles := grid_triangles(&ids, &indices);
-        tip := interpolate(f32(i64(target_triangles)), f32(min_grid), f32(i64(min_triangles)), f32(grid), f32(i64(triangles)), f32(max_grid), f32(i64(max_triangles)));
+        tip := interpolate(target_triangles.i64().f32(), min_grid.f32(), min_triangles.i64().f32(), grid.f32(), triangles.i64().f32(), max_grid.f32(), max_triangles.i64().f32());
         if triangles <= target_triangles {
             min_grid = grid;
             min_triangles = triangles;
@@ -3115,7 +3115,7 @@ pub fn simplify_sloppy<a, b, c>(indices: (&a u64[]), positions: (&b f32[]), vert
             max_triangles = triangles;
         }
         if pass < passes {
-            next_grid = i64(tip + half);
+            next_grid = (tip + half).i64();
         } else {
             next_grid = (min_grid + max_grid) / 2;
         }
@@ -3125,12 +3125,12 @@ pub fn simplify_sloppy<a, b, c>(indices: (&a u64[]), positions: (&b f32[]), vert
     }
     // fillVertexCells: vertices with the same grid id share a cell, numbered in first-use order.
     ids := grid_ids(&pos, &lock, vertex_count, min_grid);
-    mut cell_of = [u64: u64]();
-    mut cells = u64[];
+    mut cell_of := [u64: u64]();
+    mut cells := u64[];
     for i in vertex_count {
         match cell_of.get(&ids[i]) {
             Some(cell) => {
-                cells.push(*cell);
+                cells.push(cell.*);
             },
             None => {
                 fresh := cell_of.len();
@@ -3141,7 +3141,7 @@ pub fn simplify_sloppy<a, b, c>(indices: (&a u64[]), positions: (&b f32[]), vert
     }
     cell_count := cell_of.len();
     // fillCellQuadrics
-    mut quadrics = f32[];
+    mut quadrics := f32[];
     for k in cell_count * QN {
         quadrics.push(0.0);
     }
@@ -3165,8 +3165,8 @@ pub fn simplify_sloppy<a, b, c>(indices: (&a u64[]), positions: (&b f32[]), vert
         }
     }
     // fillCellRemap: each cell collapses to its vertex with the smallest quadric error.
-    mut remap = u64[];
-    mut errors = f32[];
+    mut remap := u64[];
+    mut errors := f32[];
     for k in cell_count {
         remap.push(NONE32);
         errors.push(0.0);
@@ -3187,8 +3187,8 @@ pub fn simplify_sloppy<a, b, c>(indices: (&a u64[]), positions: (&b f32[]), vert
     }
     // filterTriangles: drop triangles collapsed to a line or point, rotate each so its smallest index
     // comes first, and keep the first copy of each.
-    mut out = u64[];
-    mut seen = [u8[]: u64]();
+    mut out := u64[];
+    mut seen := [u8[]: u64]();
     for t in indices.len() / 3 {
         c0 := cells[indices[t * 3]];
         c1 := cells[indices[t * 3 + 1]];
@@ -3196,9 +3196,9 @@ pub fn simplify_sloppy<a, b, c>(indices: (&a u64[]), positions: (&b f32[]), vert
         if (c0 == c1) || (c0 == c2) || (c1 == c2) {
             continue;
         }
-        mut a = remap[c0];
-        mut b = remap[c1];
-        mut c = remap[c2];
+        mut a := remap[c0];
+        mut b := remap[c1];
+        mut c := remap[c2];
         if (b < a) && (b < c) {
             t0 := a;
             a = b;
@@ -3212,7 +3212,7 @@ pub fn simplify_sloppy<a, b, c>(indices: (&a u64[]), positions: (&b f32[]), vert
                 a = t0;
             }
         }
-        mut key = u8[];
+        mut key := u8[];
         for k in 4 {
             key.push((a >> (k * 8)) & 255);
         }
@@ -3238,7 +3238,7 @@ pub fn simplify_sloppy<a, b, c>(indices: (&a u64[]), positions: (&b f32[]), vert
 
 // meshopt_simplifyScale: the extent (largest bounding-box side) that simplify's relative errors are
 // measured against.
-pub fn simplify_scale<a>(positions: (&a f32[]), vertex_count: u64, stride: u64) -> f32 {
+pub fn simplify_scale<a>(positions: &a f32[], vertex_count: u64, stride: u64) -> f32 {
     pos := rescale_positions(&positions, stride, vertex_count, &u64[]);
     return pos[0];
 }

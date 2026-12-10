@@ -12,96 +12,96 @@ use meshopt;
 
 pub struct Config {
     // Cluster shape (meshopt::build_meshlets_spatial).
-    max_vertices: u64,
-    min_triangles: u64,
-    max_triangles: u64,
+    pub max_vertices: u64,
+    pub min_triangles: u64,
+    pub max_triangles: u64,
     // Grouping (meshopt::partition_clusters, optionally sorted spatially).
-    partition_spatial: bool,
-    partition_sort: bool,
-    partition_size: u64,
+    pub partition_spatial: bool,
+    pub partition_sort: bool,
+    pub partition_size: u64,
     // Clusterization: only the spatial (SAH) builder is ported; build returns None otherwise.
-    cluster_spatial: bool,
-    cluster_fill_weight: f32,
-    cluster_split_factor: f32,
+    pub cluster_spatial: bool,
+    pub cluster_fill_weight: f32,
+    pub cluster_split_factor: f32,
     // Each level aims to keep simplify_ratio of the triangles; groups above simplify_threshold
     // are stuck and become terminal.
-    simplify_ratio: f32,
-    simplify_threshold: f32,
+    pub simplify_ratio: f32,
+    pub simplify_threshold: f32,
     // error = max(previous * merge_previous, current) + current * merge_additive
-    simplify_error_merge_previous: f32,
-    simplify_error_merge_additive: f32,
-    simplify_error_factor_sloppy: f32,
-    simplify_error_edge_limit: f32,
-    simplify_error_clamped: bool,
-    simplify_permissive: bool,
-    simplify_fallback_permissive: bool,
-    simplify_fallback_sloppy: bool,
-    simplify_regularize: bool,
-    simplify_preserve_folds: bool,
+    pub simplify_error_merge_previous: f32,
+    pub simplify_error_merge_additive: f32,
+    pub simplify_error_factor_sloppy: f32,
+    pub simplify_error_edge_limit: f32,
+    pub simplify_error_clamped: bool,
+    pub simplify_permissive: bool,
+    pub simplify_fallback_permissive: bool,
+    pub simplify_fallback_sloppy: bool,
+    pub simplify_regularize: bool,
+    pub simplify_preserve_folds: bool,
     // Moves open-border vertices outward to offset area lost by simplification (mutates positions).
-    simplify_dilate_borders: bool,
+    pub simplify_dilate_borders: bool,
     // Abundance: keep foliage leaf area through simplification (Cook et al. 2007): the area a group loses is given back
     // by scaling every surviving free piece (a connected component with no group-locked vertex) about its centroid (or
     // its caller-locked attachment) by one factor; the displacement bounds the group error (mutates positions).
-    simplify_preserve_area: bool,
+    pub simplify_preserve_area: bool,
     // Abundance: when simplification is stuck, drop whole free pieces in a stable random order instead of the sloppy
     // fallback; the error is the largest dropped piece's radius.
-    simplify_fallback_prune: bool,
-    optimize_bounds: bool,
-    optimize_clusters: bool,
-    optimize_clusters_level: u64
+    pub simplify_fallback_prune: bool,
+    pub optimize_bounds: bool,
+    pub optimize_clusters: bool,
+    pub optimize_clusters_level: u64
 }
 
 // Input mesh: positions (3 floats per vertex, `stride` floats apart), attributes (`attribute_stride`
 // floats per vertex, the first weights.len() weighted), optional per-vertex lock flags and a mask of
 // attributes whose discontinuities protect vertices in permissive mode.
 pub struct Mesh {
-    indices: u64[],
-    vertex_count: u64,
-    positions: f32[],
-    stride: u64,
-    attributes: f32[],
-    attribute_stride: u64,
-    lock: u8[],
-    weights: f32[],
-    protect_mask: u64
+    pub indices: u64[],
+    pub vertex_count: u64,
+    pub positions: f32[],
+    pub stride: u64,
+    pub attributes: f32[],
+    pub attribute_stride: u64,
+    pub lock: u8[],
+    pub weights: f32[],
+    pub protect_mask: u64
 }
 
 // A sphere and the simplification error it carries, in mesh space.
 pub struct Bounds {
-    center: f32[],
-    radius: f32,
-    error: f32
+    pub center: f32[],
+    pub radius: f32,
+    pub error: f32
 }
 
 pub struct Cluster {
-    refined: i64,
-    bounds: Bounds,
-    indices: u64[],
-    vertex_count: u64,
+    pub refined: i64,
+    pub bounds: Bounds,
+    pub indices: u64[],
+    pub vertex_count: u64,
     // Corner positions (3 per index) when the build dilates borders; empty otherwise.
-    positions: f32[]
+    pub positions: f32[]
 }
 
 // clodGroup, plus the range of its clusters in Lod.clusters.
 pub struct Group {
-    depth: u64,
-    simplified: Bounds,
-    first: u64,
-    count: u64
+    pub depth: u64,
+    pub simplified: Bounds,
+    pub first: u64,
+    pub count: u64
 }
 
 pub struct Lod {
-    groups: Group[],
-    clusters: Cluster[]
+    pub groups: Group[],
+    pub clusters: Cluster[]
 }
 
 // clodNode: a BVH node over groups; leaves name a group, internal nodes a child range.
 pub struct Node {
-    bounds: Bounds,
-    group: i64,
-    child_offset: u64,
-    child_count: u64
+    pub bounds: Bounds,
+    pub group: i64,
+    pub child_offset: u64,
+    pub child_count: u64
 }
 
 // clodDefaultConfig
@@ -139,7 +139,7 @@ pub fn default_config(max_triangles: u64) -> Config {
 
 // clodDefaultConfigRT
 pub fn default_config_rt(max_triangles: u64) -> Config {
-    mut config = default_config(max_triangles);
+    mut config := default_config(max_triangles);
     config.min_triangles = max_triangles / 4;
     config.max_vertices = max_triangles * 2;
     if 256 < config.max_vertices {
@@ -151,7 +151,7 @@ pub fn default_config_rt(max_triangles: u64) -> Config {
 }
 
 fn flt_max() -> f32 {
-    return f32_from_bits(2139095039);
+    return f32::from_bits(2139095039.wrap_u32());
 }
 
 // std::max / std::min on floats (the first argument wins ties and NaNs).
@@ -170,19 +170,19 @@ fn fmin(a: f32, b: f32) -> f32 {
 }
 
 fn count_f(n: u64) -> f32 {
-    return f32(i64(n));
+    return n.i64().f32();
 }
 
 // v[a..b] as a new vector (Grail slices only byte vectors so far).
-fn span<a>(v: (&a u64[]), a: u64, b: u64) -> u64[] {
-    mut out = u64[];
+fn span<a>(v: &a u64[], a: u64, b: u64) -> u64[] {
+    mut out := u64[];
     for i in b - a {
         out.push(v[a + i]);
     }
     return out;
 }
 
-fn copy_bounds<a>(b: (&a Bounds)) -> Bounds {
+fn copy_bounds<a>(b: &a Bounds) -> Bounds {
     return Bounds { center: b.center.copy(), radius: b.radius, error: b.error };
 }
 
@@ -195,20 +195,20 @@ struct Work {
     bounds: Bounds
 }
 
-fn copy_work<a>(w: (&a Work)) -> Work {
+fn copy_work<a>(w: &a Work) -> Work {
     return Work { vertices: w.vertices, index_offset: w.index_offset, index_count: w.index_count, refined: w.refined, bounds: copy_bounds(&w.bounds) };
 }
 
 // boundsCompute
-fn bounds_compute<a, b>(mesh: (&a Mesh), indices: (&b u64[]), error: f32) -> Bounds {
+fn bounds_compute<a, b>(mesh: &a Mesh, indices: &b u64[], error: f32) -> Bounds {
     m := meshopt::compute_cluster_bounds(&indices, &mesh.positions, mesh.stride);
     return Bounds { center: m.center.copy(), radius: m.radius, error: error };
 }
 
 // boundsMerge: a sphere around the spheres; the error is the largest one.
-fn bounds_merge<a>(spheres: (&a Bounds[])) -> Bounds {
-    mut centers = f32[];
-    mut radii = f32[];
+fn bounds_merge<a>(spheres: &a Bounds[]) -> Bounds {
+    mut centers := f32[];
+    mut radii := f32[];
     for i in spheres.len() {
         for k in 3 {
             centers.push(spheres[i].center[k]);
@@ -225,12 +225,12 @@ fn bounds_merge<a>(spheres: (&a Bounds[])) -> Bounds {
 
 // clusterize: spatial meshlets of `indices`, optionally optimised, appended as Work entries with
 // their global indices.
-fn clusterize<a, b, c>(clusters: (&a mut Work[]), cluster_indices: (&a mut u64[]), config: (&b Config), mesh: (&b Mesh), indices: (&c u64[]), refined: i64) {
+fn clusterize<a, b, c>(clusters: &a mut Work[], cluster_indices: &a mut u64[], config: &b Config, mesh: &b Mesh, indices: &c u64[], refined: i64) {
     m := meshopt::build_meshlets_spatial(&indices, &mesh.positions, mesh.vertex_count, mesh.stride, config.max_vertices, config.min_triangles, config.max_triangles, config.cluster_fill_weight);
     for i in m.meshlets.len() {
         ml := &m.meshlets[i];
-        mut verts = span(&m.vertices, ml.vertex_offset, ml.vertex_offset + ml.vertex_count);
-        mut tris = m.triangles[ml.triangle_offset.. ml.triangle_offset + ml.triangle_count * 3].copy();
+        mut verts := span(&m.vertices, ml.vertex_offset, ml.vertex_offset + ml.vertex_count);
+        mut tris := m.triangles[ml.triangle_offset.. ml.triangle_offset + ml.triangle_count * 3].copy();
         if config.optimize_clusters {
             o := meshopt::optimize_meshlet_level(&verts, &tris, config.optimize_clusters_level);
             verts = o.vertices.copy();
@@ -238,7 +238,7 @@ fn clusterize<a, b, c>(clusters: (&a mut Work[]), cluster_indices: (&a mut u64[]
         }
         offset := cluster_indices.len();
         for j in tris.len() {
-            cluster_indices.push(verts[tris[j]]);
+            cluster_indices.push(verts[tris[j].u64()]);
         }
         clusters.push(Work { vertices: ml.vertex_count, index_offset: offset, index_count: tris.len(), refined: refined, bounds: Bounds { center: f32[0.0, 0.0, 0.0], radius: 0.0, error: 0.0 } });
     }
@@ -246,24 +246,24 @@ fn clusterize<a, b, c>(clusters: (&a mut Work[]), cluster_indices: (&a mut u64[]
 
 // partition: groups the clusters (reordering them so each group is contiguous) and returns the
 // group offsets.
-fn partition<a, b>(clusters: (&a mut Work[]), config: (&b Config), mesh: (&b Mesh), indices: (&a u64[]), remap: (&b u64[])) -> u64[] {
+fn partition<a, b>(clusters: &a mut Work[], config: &b Config, mesh: &b Mesh, indices: &a u64[], remap: &b u64[]) -> u64[] {
     n := clusters.len();
     if n <= config.partition_size {
         return u64[0, n];
     }
-    mut counts = u64[];
-    mut flat = u64[];
+    mut counts := u64[];
+    mut flat := u64[];
     for i in n {
         counts.push(clusters[i].index_count);
         for j in clusters[i].index_count {
             flat.push(remap[indices[clusters[i].index_offset + j]]);
         }
     }
-    mut positions = f32[];
+    mut positions := f32[];
     if config.partition_spatial {
         positions = mesh.positions.copy();
     }
-    mut part = meshopt::partition_clusters(&flat, &counts, &positions, remap.len(), mesh.stride, config.partition_size);
+    mut part := meshopt::partition_clusters(&flat, &counts, &positions, remap.len(), mesh.stride, config.partition_size);
     mut count: u64 = 0;
     for i in n {
         if count < part[i] + 1 {
@@ -272,7 +272,7 @@ fn partition<a, b>(clusters: (&a mut Work[]), config: (&b Config), mesh: (&b Mes
     }
     if config.partition_sort {
         // Any representative point will do; the last cluster's center, as in clusterlod.h.
-        mut points = f32[];
+        mut points := f32[];
         for k in count * 3 {
             points.push(0.0);
         }
@@ -286,7 +286,7 @@ fn partition<a, b>(clusters: (&a mut Work[]), config: (&b Config), mesh: (&b Mes
             part[i] = order[part[i]];
         }
     }
-    mut offsets = u64[];
+    mut offsets := u64[];
     for i in count + 1 {
         offsets.push(0);
     }
@@ -296,8 +296,8 @@ fn partition<a, b>(clusters: (&a mut Work[]), config: (&b Config), mesh: (&b Mes
     for i in count {
         offsets[i + 1] += offsets[i];
     }
-    mut write = offsets.copy();
-    mut slot = u64[];
+    mut write := offsets.copy();
+    mut slot := u64[];
     for i in n {
         slot.push(0);
     }
@@ -305,17 +305,17 @@ fn partition<a, b>(clusters: (&a mut Work[]), config: (&b Config), mesh: (&b Mes
         slot[write[part[i]]] = i;
         write[part[i]] += 1;
     }
-    mut result = Work[];
+    mut result := Work[];
     for i in n {
         result.push(copy_work(&clusters[slot[i]]));
     }
-    *clusters = result;
+    clusters.* = result;
     return offsets;
 }
 
 // lockBoundary: vertices shared by two groups get the lock bit (consistently across vertices
 // with the same position); bit 7 is scratch for "seen by an earlier group".
-fn lock_boundary<a, b>(locks: (&a mut u8[]), clusters: (&b Work[]), offsets: (&b u64[]), cluster_indices: (&b u64[]), remap: (&b u64[]), vertex_lock: (&b u8[])) {
+fn lock_boundary<a, b>(locks: &a mut u8[], clusters: &b Work[], offsets: &b u64[], cluster_indices: &b u64[], remap: &b u64[], vertex_lock: &b u8[]) {
     for i in locks.len() {
         locks[i] = locks[i] & 126;
     }
@@ -337,7 +337,7 @@ fn lock_boundary<a, b>(locks: (&a mut u8[]), clusters: (&b Work[]), offsets: (&b
     }
     for i in locks.len() {
         r := remap[i];
-        locks[i] = (locks[r] & 1) | (locks[i] & meshopt::VERTEX_PROTECT);
+        locks[i] = (locks[r] & 1) | (locks[i] & meshopt::VERTEX_PROTECT.u8());
         if vertex_lock.len() != 0 {
             locks[i] = locks[i] | vertex_lock[i];
         }
@@ -346,10 +346,10 @@ fn lock_boundary<a, b>(locks: (&a mut u8[]), clusters: (&b Work[]), offsets: (&b
 
 // simplifyFallback: sloppy simplification of the de-indexed subset (simplify_sloppy has no sparse
 // mode), with the error made absolute and the original indices restored.
-fn simplify_fallback<a, b>(mesh: (&a Mesh), indices: (&b u64[]), locks: (&a u8[]), target: u64) -> meshopt::Simplified {
-    mut subset = f32[];
-    mut subset_locks = u8[];
-    mut lod = u64[];
+fn simplify_fallback<a, b>(mesh: &a Mesh, indices: &b u64[], locks: &a u8[], target: u64) -> meshopt::Simplified {
+    mut subset := f32[];
+    mut subset_locks := u8[];
+    mut lod := u64[];
     for i in indices.len() {
         v := indices[i];
         for k in 3 {
@@ -360,14 +360,14 @@ fn simplify_fallback<a, b>(mesh: (&a Mesh), indices: (&b u64[]), locks: (&a u8[]
     }
     r := meshopt::simplify_sloppy(&lod, &subset, indices.len(), 3, &subset_locks, target, flt_max());
     error := r.error * meshopt::simplify_scale(&subset, indices.len(), 3);
-    mut out = u64[];
+    mut out := u64[];
     for i in r.indices.len() {
         out.push(indices[r.indices[i]]);
     }
     return meshopt::Simplified { indices: out, error: error };
 }
 
-fn edge_sq<a>(p: (&a f32[]), a: u64, b: u64, stride: u64) -> f32 {
+fn edge_sq<a>(p: &a f32[], a: u64, b: u64, stride: u64) -> f32 {
     dx := p[a * stride] - p[b * stride];
     dy := p[a * stride + 1] - p[b * stride + 1];
     dz := p[a * stride + 2] - p[b * stride + 2];
@@ -376,8 +376,8 @@ fn edge_sq<a>(p: (&a f32[]), a: u64, b: u64, stride: u64) -> f32 {
 
 // simplify: attribute-aware sparse simplification with the permissive and sloppy fallbacks, the
 // degenerate-output guard and the optional edge-length error limit.
-fn simplify_group<a, b>(config: (&a Config), mesh: (&a Mesh), indices: (&b u64[]), locks: (&a u8[]), remap: (&b u64[]), target: u64) -> meshopt::Simplified {
-    mut options = meshopt::SIMPLIFY_SPARSE | meshopt::SIMPLIFY_ERROR_ABSOLUTE;
+fn simplify_group<a, b>(config: &a Config, mesh: &a Mesh, indices: &b u64[], locks: &a u8[], remap: &b u64[], target: u64) -> meshopt::Simplified {
+    mut options := meshopt::SIMPLIFY_SPARSE | meshopt::SIMPLIFY_ERROR_ABSOLUTE;
     if config.simplify_error_clamped {
         options = options | meshopt::SIMPLIFY_ERROR_CLAMPED;
     }
@@ -390,7 +390,7 @@ fn simplify_group<a, b>(config: (&a Config), mesh: (&a Mesh), indices: (&b u64[]
     if config.simplify_preserve_folds {
         options = options | meshopt::SIMPLIFY_PRESERVE_FOLDS;
     }
-    mut lod = u64[];
+    mut lod := u64[];
     mut error: f32 = 0.0;
     match meshopt::simplify(&indices, &mesh.positions, mesh.vertex_count, mesh.stride, &mesh.attributes, mesh.attribute_stride, &mesh.weights, &locks, target, flt_max(), options) {
         Some(r) => {
@@ -432,7 +432,7 @@ fn simplify_group<a, b>(config: (&a Config), mesh: (&a Mesh), indices: (&b u64[]
             ebc := edge_sq(&mesh.positions, b, c, mesh.stride);
             emax := fmax(fmax(eab, eac), ebc);
             emin := fmin(fmin(eab, eac), ebc);
-            quarter: f32 := 4.0;
+            quarter: f32 = 4.0;
             max_edge_sq = fmax(max_edge_sq, fmax(emin, emax / quarter));
         }
         error = fmin(error, max_edge_sq.sqrt() * config.simplify_error_edge_limit);
@@ -442,17 +442,17 @@ fn simplify_group<a, b>(config: (&a Config), mesh: (&a Mesh), indices: (&b u64[]
 
 // outputGroup: records the group and its clusters (with precise bounds for simplified clusters
 // when optimize_bounds is set); returns the group's id.
-fn output_group<a, b>(lod: (&a mut Lod), config: (&b Config), mesh: (&b Mesh), group: (&b Work[]), first: u64, size: u64, cluster_indices: (&b u64[]), simplified: (&b Bounds), depth: u64) -> i64 {
+fn output_group<a, b>(lod: &a mut Lod, config: &b Config, mesh: &b Mesh, group: &b Work[], first: u64, size: u64, cluster_indices: &b u64[], simplified: &b Bounds, depth: u64) -> i64 {
     id := lod.groups.len();
     lod.groups.push(Group { depth: depth, simplified: copy_bounds(&simplified), first: lod.clusters.len(), count: size });
     for i in size {
         w := &group[first + i];
         idx := span(&cluster_indices, w.index_offset, w.index_offset + w.index_count);
-        mut bounds = copy_bounds(&w.bounds);
+        mut bounds := copy_bounds(&w.bounds);
         if config.optimize_bounds && (w.refined != -1) {
             bounds = bounds_compute(&mesh, &idx, w.bounds.error);
         }
-        mut snapshot = f32[];
+        mut snapshot := f32[];
         if config.simplify_dilate_borders || config.simplify_preserve_area {
             for j in idx.len() {
                 for k in 3 {
@@ -462,7 +462,7 @@ fn output_group<a, b>(lod: (&a mut Lod), config: (&b Config), mesh: (&b Mesh), g
         }
         lod.clusters.push(Cluster { refined: w.refined, bounds: bounds, indices: idx, vertex_count: w.vertices, positions: snapshot });
     }
-    return i64(id);
+    return id.i64();
 }
 
 fn edge_id(a: u64, b: u64) -> u64 {
@@ -478,8 +478,8 @@ fn corner(t: u64, e: u64) -> u64 {
 
 // boundaryArea: the area of triangles with an unlocked open edge (whose reverse edge is absent);
 // `edges` is left holding this index list's directed edges.
-fn boundary_area<a, b>(mesh: (&a Mesh), indices: (&b u64[]), locks: (&a u8[]), remap: (&a u64[]), edges: (&b mut [u64: u64])) -> f32 {
-    *edges = [u64: u64]();
+fn boundary_area<a, b>(mesh: &a Mesh, indices: &b u64[], locks: &a u8[], remap: &a u64[], edges: &b mut [u64: u64]) -> f32 {
+    edges.* = [u64: u64]();
     for t in indices.len() / 3 {
         for e in 3 {
             id := edge_id(remap[indices[t * 3 + e]], remap[indices[corner(t, e)]]);
@@ -488,7 +488,7 @@ fn boundary_area<a, b>(mesh: (&a Mesh), indices: (&b u64[]), locks: (&a u8[]), r
     }
     mut area: f32 = 0.0;
     for t in indices.len() / 3 {
-        mut border = false;
+        mut border := false;
         for e in 3 {
             a := remap[indices[t * 3 + e]];
             b := remap[indices[corner(t, e)]];
@@ -514,7 +514,7 @@ fn boundary_area<a, b>(mesh: (&a Mesh), indices: (&b u64[]), locks: (&a u8[]), r
         ny := abz * acx - abx * acz;
         nz := abx * acy - aby * acx;
         sq := nx * nx + ny * ny + nz * nz;
-        half: f32 := 0.5;
+        half: f32 = 0.5;
         area = area + sq.sqrt() * half;
     }
     return area;
@@ -525,12 +525,12 @@ fn boundary_area<a, b>(mesh: (&a Mesh), indices: (&b u64[]), locks: (&a u8[]), r
 
 // A vertex locked because its piece continues in another group (not merely a caller vertex_lock, such as a petiole on
 // its twig).
-fn group_locked<a, b>(mesh: (&a Mesh), locks: (&b u8[]), v: u64) -> bool {
+fn group_locked<a, b>(mesh: &a Mesh, locks: &b u8[], v: u64) -> bool {
     ((locks[v] & 1) != 0) && !((mesh.lock.len() != 0) && ((mesh.lock[v] & 1) != 0))
 }
 
 fn uf_find(parent: &mut u64[], x0: u64) -> u64 {
-    mut x = x0;
+    mut x := x0;
     while parent[x] != x {
         parent[x] = parent[parent[x]];
         x = parent[x];
@@ -541,24 +541,24 @@ fn uf_find(parent: &mut u64[], x0: u64) -> u64 {
 fn sort_u64(v: &mut u64[]) {
     n := v.len();
     fn sift(v: &mut u64[], start: u64, end: u64) {
-        mut root = start;
+        mut root := start;
         while 2 * root + 1 < end {
-            mut child = 2 * root + 1;
+            mut child := 2 * root + 1;
             if child + 1 < end && v[child] < v[child + 1] { child += 1; }
             if v[root] < v[child] { v.swap(root, child); root = child; } else { return; }
         }
     }
-    mut st = n / 2;
+    mut st := n / 2;
     while st > 0 { st -= 1; sift(v, st, n); }
-    mut end = n;
+    mut end := n;
     while end > 1 { end -= 1; v.swap(0, end); sift(v, 0, end); }
 }
 
 fn sorted_unique(v: &u64[]) -> u64[] {
-    mut s = u64[];
-    for x in v { s.push(*x); }
+    mut s := u64[];
+    for x in v { s.push(x.*); }
     sort_u64(&mut s);
-    mut out = u64[];
+    mut out := u64[];
     for i in s.len() {
         if (i == 0) || (s[i] != s[i - 1]) { out.push(s[i]); }
     }
@@ -568,7 +568,7 @@ fn sorted_unique(v: &u64[]) -> u64[] {
 // lower_bound; v.len() when absent (the C++ ~size_t(0) sentinel is checked by equality).
 fn find_slot(v: &u64[], x: u64) -> u64 {
     mut lo: u64 = 0;
-    mut hi = v.len();
+    mut hi := v.len();
     while lo < hi {
         mid := (lo + hi) / 2;
         if v[mid] < x { lo = mid + 1; } else { hi = mid; }
@@ -577,7 +577,7 @@ fn find_slot(v: &u64[], x: u64) -> u64 {
 }
 
 fn hash32(k: u64) -> u64 {
-    mut h = (k * 2654435761) & 4294967295;
+    mut h := (k * 2654435761) & 4294967295;
     h = h ^ (h >> 16);
     h = (h * 2146121005) & 4294967295;
     h = h ^ (h >> 15);
@@ -587,14 +587,14 @@ fn hash32(k: u64) -> u64 {
 }
 
 // prunePieces: drops whole free pieces of lod in a stable random order until it fits target; returns the error.
-fn prune_pieces<a, b>(lod: &mut u64[], mesh: (&a Mesh), locks: (&a u8[]), remap: (&b u64[]), target: u64, error_in: f32) -> f32 {
-    mut canon = u64[];
+fn prune_pieces<a, b>(lod: &mut u64[], mesh: &a Mesh, locks: &a u8[], remap: &b u64[], target: u64, error_in: f32) -> f32 {
+    mut canon := u64[];
     for i in lod.len() { canon.push(remap[lod[i]]); }
     ids := sorted_unique(&canon);
     n := ids.len();
-    mut parent = u64[];
+    mut parent := u64[];
     for i in n { parent.push(i); }
-    mut slot = u64[];
+    mut slot := u64[];
     for i in lod.len() { slot.push(find_slot(&ids, canon[i])); }
     mut i: u64 = 0;
     while i < lod.len() {
@@ -605,11 +605,11 @@ fn prune_pieces<a, b>(lod: &mut u64[], mesh: (&a Mesh), locks: (&a u8[]), remap:
         }
         i += 3;
     }
-    mut tris = u64[];
-    mut key = u64[];
-    mut locked = u8[];
-    mut centre = f32[];
-    mut radius = f32[];
+    mut tris := u64[];
+    mut key := u64[];
+    mut locked := u8[];
+    mut centre := f32[];
+    mut radius := f32[];
     for _ in n { tris.push(0); key.push(4294967295); locked.push(0); radius.push(0.0); }
     for _ in n * 4 { centre.push(0.0); }
     st := mesh.stride;
@@ -634,13 +634,13 @@ fn prune_pieces<a, b>(lod: &mut u64[], mesh: (&a Mesh), locks: (&a u8[]), remap:
         radius[r] = fmax(radius[r], d2.sqrt());
     }
     // (hashed key, piece) pairs, sorted lexicographically
-    mut order = u64[];
+    mut order := u64[];
     for r in n {
         if (parent[r] == r) && (tris[r] != 0) && (locked[r] == 0) { order.push((hash32(key[r]) << 32) | r); }
     }
     sort_u64(&mut order);
-    mut count = lod.len() / 3;
-    mut dropped = u8[];
+    mut count := lod.len() / 3;
+    mut dropped := u8[];
     for _ in n { dropped.push(0); }
     mut dropped_radius: f32 = 0.0;
     mut k: u64 = 0;
@@ -652,7 +652,7 @@ fn prune_pieces<a, b>(lod: &mut u64[], mesh: (&a Mesh), locks: (&a u8[]), remap:
         count -= tris[r];
         dropped_radius = fmax(dropped_radius, radius[r]);
     }
-    mut out = u64[];
+    mut out := u64[];
     mut t: u64 = 0;
     while t < lod.len() {
         if dropped[uf_find(&mut parent, slot[t])] == 0 {
@@ -662,11 +662,11 @@ fn prune_pieces<a, b>(lod: &mut u64[], mesh: (&a Mesh), locks: (&a u8[]), remap:
         }
         t += 3;
     }
-    *lod = out;
+    lod.* = out;
     fmax(error_in, dropped_radius)
 }
 
-pub struct AreaPlan { canon: u64[], parent: u64[], centroid: f32[], movable: u8[], moved: u8[], scale: f32 }
+pub struct AreaPlan { pub canon: u64[], pub parent: u64[], pub centroid: f32[], pub movable: u8[], pub moved: u8[], pub scale: f32 }
 
 fn empty_plan() -> AreaPlan { AreaPlan { canon: u64[], parent: u64[], centroid: f32[], movable: u8[], moved: u8[], scale: 1.0 } }
 
@@ -676,7 +676,7 @@ fn area_slot(plan: &AreaPlan, c: u64) -> u64 {
 }
 
 // triangleArea: the area, and the vertex-mean centroid written to c[0..3).
-fn triangle_area<a>(mesh: (&a Mesh), i0: u64, i1: u64, i2: u64, c: &mut f32[]) -> f32 {
+fn triangle_area<a>(mesh: &a Mesh, i0: u64, i1: u64, i2: u64, c: &mut f32[]) -> f32 {
     st := mesh.stride;
     p := &mesh.positions;
     va := i0 * st;
@@ -698,10 +698,10 @@ fn triangle_area<a>(mesh: (&a Mesh), i0: u64, i1: u64, i2: u64, c: &mut f32[]) -
 }
 
 // preserveAreaPlan: the area-restoring scale of a simplified group; returns the error it adds (0: nothing to restore).
-fn preserve_area_plan<a, b>(mesh: (&a Mesh), merged: (&b u64[]), simplified: (&b u64[]), locks: (&b u8[]), remap: (&b u64[]), plan: &mut AreaPlan) -> f32 {
+fn preserve_area_plan<a, b>(mesh: &a Mesh, merged: &b u64[], simplified: &b u64[], locks: &b u8[], remap: &b u64[], plan: &mut AreaPlan) -> f32 {
     none: u64 = 18446744073709551615;
     plan.scale = 1.0;
-    mut cs = u64[];
+    mut cs := u64[];
     for i in merged.len() { cs.push(remap[merged[i]]); }
     plan.canon = sorted_unique(&cs);
     n := plan.canon.len();
@@ -718,7 +718,7 @@ fn preserve_area_plan<a, b>(mesh: (&a Mesh), merged: (&b u64[]), simplified: (&b
         }
         i += 3;
     }
-    mut piece = u64[];
+    mut piece := u64[];
     for j in n { piece.push(uf_find(&mut plan.parent, j)); }
     i = 0;
     while i < simplified.len() {
@@ -737,19 +737,19 @@ fn preserve_area_plan<a, b>(mesh: (&a Mesh), merged: (&b u64[]), simplified: (&b
     for _ in n * 4 { plan.centroid.push(0.0); }
     plan.movable = u8[];
     for _ in n { plan.movable.push(1); }
-    mut first_piece = u64[];
+    mut first_piece := u64[];
     for _ in n { first_piece.push(none); }
     for j in n {
         root := uf_find(&mut plan.parent, j);
         if group_locked(&mesh, &locks, plan.canon[j]) { plan.movable[root] = 0; }
         if first_piece[root] == none { first_piece[root] = piece[j]; } else if first_piece[root] != piece[j] { plan.movable[root] = 0; }
     }
-    mut c = f32[0.0, 0.0, 0.0];
+    mut c := f32[0.0, 0.0, 0.0];
     mut lost: f64 = 0.0;
     i = 0;
     while i < merged.len() {
         ar := triangle_area(&mesh, merged[i], merged[i + 1], merged[i + 2], &mut c);
-        lost += f64(ar);
+        lost += ar.f64();
         i += 3;
     }
     i = 0;
@@ -761,16 +761,16 @@ fn preserve_area_plan<a, b>(mesh: (&a Mesh), merged: (&b u64[]), simplified: (&b
         plan.centroid[r + 1] += c[1] * ar;
         plan.centroid[r + 2] += c[2] * ar;
         plan.centroid[r + 3] += ar;
-        lost -= f64(ar);
+        lost -= ar.f64();
         i += 3;
     }
     mut free_area: f64 = 0.0;
     for j in n {
-        if (plan.parent[j] == j) && (plan.movable[j] != 0) && (plan.centroid[j * 4 + 3] > 0.0) { free_area += f64(plan.centroid[j * 4 + 3]); }
+        if (plan.parent[j] == j) && (plan.movable[j] != 0) && (plan.centroid[j * 4 + 3] > 0.0) { free_area += plan.centroid[j * 4 + 3].f64(); }
     }
     if !(lost > 0.0) || !(free_area > 0.0) { return 0.0; }
     ratio := (free_area + lost) / free_area;
-    plan.scale = f32((if ratio < 4.0 { ratio } else { 4.0 }).sqrt());
+    plan.scale = (if ratio < 4.0 { ratio } else { 4.0 }).sqrt().f32();
     for j in n {
         if (plan.parent[j] == j) && (plan.centroid[j * 4 + 3] > 0.0) {
             for k in 3 { plan.centroid[j * 4 + k] = plan.centroid[j * 4 + k] / plan.centroid[j * 4 + 3]; }
@@ -778,7 +778,7 @@ fn preserve_area_plan<a, b>(mesh: (&a Mesh), merged: (&b u64[]), simplified: (&b
     }
     st := mesh.stride;
     {
-        mut anchor = f32[];
+        mut anchor := f32[];
         for _ in n * 4 { anchor.push(0.0); }
         for j in n {
             if (locks[plan.canon[j]] & 1) != 0 {
@@ -811,7 +811,7 @@ fn preserve_area_plan<a, b>(mesh: (&a Mesh), merged: (&b u64[]), simplified: (&b
     (plan.scale - one) * moved
 }
 
-fn preserve_area_apply<a, b>(mesh: (&a mut Mesh), simplified: (&b u64[]), remap: (&b u64[]), plan: &mut AreaPlan, bounds: (&a mut Bounds)) {
+fn preserve_area_apply<a, b>(mesh: &a mut Mesh, simplified: &b u64[], remap: &b u64[], plan: &mut AreaPlan, bounds: &a mut Bounds) {
     one: f32 = 1.0;
     if !(plan.scale > one) { return (); }
     st := mesh.stride;
@@ -842,16 +842,16 @@ fn preserve_area_apply<a, b>(mesh: (&a mut Mesh), simplified: (&b u64[]), remap:
 // dilateBorders: pushes unlocked open-border vertices of the simplified group outward (by the
 // lost area over the border perimeter, along miter-extended edge normals) and grows the group
 // sphere to contain them.
-fn dilate_borders<a, b>(mesh: (&a mut Mesh), merged: (&b u64[]), simplified: (&b u64[]), locks: (&b u8[]), remap: (&b u64[]), bounds: (&a mut Bounds), offsets: (&a mut f32[])) {
-    mut edges = [u64: u64]();
+fn dilate_borders<a, b>(mesh: &a mut Mesh, merged: &b u64[], simplified: &b u64[], locks: &b u8[], remap: &b u64[], bounds: &a mut Bounds, offsets: &a mut f32[]) {
+    mut edges := [u64: u64]();
     old_area := boundary_area(&mesh, &merged, &locks, &remap, &mut edges);
     if old_area == 0.0 {
-        return ();
+        return;
     }
     new_area := boundary_area(&mesh, &simplified, &locks, &remap, &mut edges);
-    quarter: f32 := 4.0;
+    quarter: f32 = 4.0;
     if (new_area >= old_area) || (new_area < old_area / quarter) {
-        return ();
+        return;
     }
     s := mesh.stride;
     mut perimeter: f32 = 0.0;
@@ -944,13 +944,13 @@ fn dilate_borders<a, b>(mesh: (&a mut Mesh), merged: (&b u64[]), simplified: (&b
 // clodBuild: clusters the mesh, then repeatedly groups, simplifies and re-clusters until one
 // cluster remains or every group is stuck. None for the non-spatial clusterizer, which is not
 // ported (meshopt_buildMeshletsFlex).
-pub fn build<a, b>(config: (&a Config), mesh: (&b mut Mesh)) -> Lod? {
+pub fn build<a, b>(config: &a Config, mesh: &b mut Mesh) -> Lod? {
     if config.cluster_spatial == false {
         return None;
     }
-    mut lod = Lod { groups: Group[], clusters: Cluster[] };
+    mut lod := Lod { groups: Group[], clusters: Cluster[] };
     n := mesh.vertex_count;
-    mut locks = u8[];
+    mut locks := u8[];
     for i in n {
         locks.push(0);
     }
@@ -961,19 +961,19 @@ pub fn build<a, b>(config: (&a Config), mesh: (&b mut Mesh)) -> Lod? {
             r := remap[i];
             for j in width {
                 if (r != i) && ((mesh.protect_mask & (1 << j)) != 0) && (mesh.attributes[i * width + j] != mesh.attributes[r * width + j]) {
-                    locks[i] = locks[i] | meshopt::VERTEX_PROTECT;
+                    locks[i] = locks[i] | meshopt::VERTEX_PROTECT.u8();
                 }
             }
         }
     }
-    mut dilate = f32[];
+    mut dilate := f32[];
     if config.simplify_dilate_borders {
         for i in n * 4 {
             dilate.push(0.0);
         }
     }
-    mut cluster_indices = u64[];
-    mut clusters = Work[];
+    mut cluster_indices := u64[];
+    mut clusters := Work[];
     clusterize(&mut clusters, &mut cluster_indices, &config, &mesh, &mesh.indices, -1);
     for i in clusters.len() {
         idx := span(&cluster_indices, clusters[i].index_offset, clusters[i].index_offset + clusters[i].index_count);
@@ -982,14 +982,14 @@ pub fn build<a, b>(config: (&a Config), mesh: (&b mut Mesh)) -> Lod? {
     mut depth: u64 = 0;
     while clusters.len() > 1 {
         offsets := partition(&mut clusters, &config, &mesh, &cluster_indices, &remap);
-        mut pending = Work[];
-        mut pending_indices = u64[];
+        mut pending := Work[];
+        mut pending_indices := u64[];
         lock_boundary(&mut locks, &clusters, &offsets, &cluster_indices, &remap, &mesh.lock);
         for g in offsets.len() - 1 {
             first := offsets[g];
             size := offsets[g + 1] - first;
-            mut merged = u64[];
-            mut spheres = Bounds[];
+            mut merged := u64[];
+            mut spheres := Bounds[];
             for j in size {
                 w := &clusters[first + j];
                 for k in w.index_count {
@@ -997,16 +997,16 @@ pub fn build<a, b>(config: (&a Config), mesh: (&b mut Mesh)) -> Lod? {
                 }
                 spheres.push(copy_bounds(&w.bounds));
             }
-            target := u64(i64(count_f(merged.len() / 3) * config.simplify_ratio)) * 3;
-            mut bounds = bounds_merge(&spheres);
+            target := (count_f(merged.len() / 3) * config.simplify_ratio).i64().u64() * 3;
+            mut bounds := bounds_merge(&spheres);
             s := simplify_group(&config, &mesh, &merged, &locks, &remap, target);
             if count_f(s.indices.len()) > count_f(merged.len()) * config.simplify_threshold {
                 bounds.error = flt_max();
                 output_group(&mut lod, &config, &mesh, &clusters, first, size, &cluster_indices, &bounds, depth);
                 continue;
             }
-            mut error = s.error;
-            mut plan = empty_plan();
+            mut error := s.error;
+            mut plan := empty_plan();
             if config.simplify_preserve_area {
                 error = fmax(error, preserve_area_plan(&mesh, &merged, &s.indices, &locks, &remap, &mut plan));
             }
@@ -1029,7 +1029,7 @@ pub fn build<a, b>(config: (&a Config), mesh: (&b mut Mesh)) -> Lod? {
         depth += 1;
     }
     if clusters.len() != 0 {
-        mut bounds = copy_bounds(&clusters[0].bounds);
+        mut bounds := copy_bounds(&clusters[0].bounds);
         bounds.error = flt_max();
         output_group(&mut lod, &config, &mesh, &clusters, 0, clusters.len(), &cluster_indices, &bounds, depth);
     }
@@ -1037,14 +1037,14 @@ pub fn build<a, b>(config: (&a Config), mesh: (&b mut Mesh)) -> Lod? {
 }
 
 // clodLocalIndices: meshlet-local vertices and byte triangles of a cluster's indices.
-pub fn local_indices<a>(indices: (&a u64[])) -> meshopt::Meshlets {
+pub fn local_indices<a>(indices: &a u64[]) -> meshopt::Meshlets {
     return meshopt::extract_meshlet_indices(&indices);
 }
 
 // clodBuildHierarchyBound
 pub fn build_hierarchy_bound(group_count: u64, node_width: u64, level_count: u64) -> u64 {
-    mut total = level_count;
-    mut frontier = group_count;
+    mut total := level_count;
+    mut frontier := group_count;
     while frontier > 1 {
         total += frontier + level_count;
         frontier = (frontier + node_width - 1) / node_width;
@@ -1052,28 +1052,28 @@ pub fn build_hierarchy_bound(group_count: u64, node_width: u64, level_count: u64
     return total;
 }
 
-fn copy_node<a>(n: (&a Node)) -> Node {
+fn copy_node<a>(n: &a Node) -> Node {
     return Node { bounds: copy_bounds(&n.bounds), group: n.group, child_offset: n.child_offset, child_count: n.child_count };
 }
 
 // clodBuildHierarchy: one BVH per DAG level over the groups at that level (spatially clustered
 // node_width at a time); nodes[0..level_count) are the per-level roots.
-pub fn build_hierarchy<a>(groups: (&a Group[]), node_width: u64, level_count: u64) -> Node[] {
-    mut nodes = Node[];
+pub fn build_hierarchy<a>(groups: &a Group[], node_width: u64, level_count: u64) -> Node[] {
+    mut nodes := Node[];
     for i in build_hierarchy_bound(groups.len(), node_width, level_count) {
         nodes.push(Node { bounds: Bounds { center: f32[0.0, 0.0, 0.0], radius: 0.0, error: 0.0 }, group: 0, child_offset: 0, child_count: 0 });
     }
-    mut offset = level_count;
+    mut offset := level_count;
     for level in level_count {
-        mut row = Node[];
+        mut row := Node[];
         for i in groups.len() {
             if groups[i].depth == level {
-                row.push(Node { bounds: copy_bounds(&groups[i].simplified), group: i64(i), child_offset: 0, child_count: 0 });
+                row.push(Node { bounds: copy_bounds(&groups[i].simplified), group: i.i64(), child_offset: 0, child_count: 0 });
             }
         }
         while row.len() > 1 {
             count := row.len();
-            mut centers = f32[];
+            mut centers := f32[];
             for i in count {
                 for k in 3 {
                     centers.push(row[i].bounds.center[k]);
@@ -1086,11 +1086,11 @@ pub fn build_hierarchy<a>(groups: (&a Group[]), node_width: u64, level_count: u6
             row = Node[];
             mut i: u64 = 0;
             while i < count {
-                mut children = count - i;
+                mut children := count - i;
                 if node_width < children {
                     children = node_width;
                 }
-                mut spheres = Bounds[];
+                mut spheres := Bounds[];
                 for k in children {
                     spheres.push(copy_bounds(&nodes[offset + i + k].bounds));
                 }
@@ -1101,7 +1101,7 @@ pub fn build_hierarchy<a>(groups: (&a Group[]), node_width: u64, level_count: u6
         }
         nodes[level] = copy_node(&row[0]);
     }
-    mut out = Node[];
+    mut out := Node[];
     for i in offset {
         out.push(copy_node(&nodes[i]));
     }

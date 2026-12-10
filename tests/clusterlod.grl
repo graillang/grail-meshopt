@@ -4,7 +4,6 @@
 // the number of failures.
 use meshopt;
 use clod;
-use collections;
 use fs;
 use io;
 
@@ -16,26 +15,26 @@ use io;
 fn read_all<a>(path: &a [u8]) -> u8[] {
     match fs::read(path) {
         d: u8[] => { return d; },
-        e: io::Error => { println("cannot read tests/clusterlod_expected.txt"); return u8[]; }
+        _ => { println("cannot read tests/clusterlod_expected.txt"); return u8[]; }
     }
 }
 fn number<a>(text: &a [u8]) -> u64 {
     mut v: u64 = 0;
-    mut neg = false;
+    mut neg := false;
     for i in text.len() {
         if text[i] == 45 {
             neg = true;
         } else {
-            v = v * 10 + (text[i] - 48);
+            v = v * 10 + (text[i].u64() - 48);
         }
     }
     return v;
 }
 fn signed<a>(text: &a [u8]) -> i64 {
     if text[0] == 45 {
-        return 0 - i64(number(&text[1.. text.len()]));
+        return 0 - number(&text[1.. text.len()]).i64();
     }
-    return i64(number(&text));
+    return number(&text).i64();
 }
 fn same<a, b>(x: &a [u8], y: &b [u8]) -> bool {
     if x.len() != y.len() {
@@ -48,23 +47,23 @@ fn same<a, b>(x: &a [u8], y: &b [u8]) -> bool {
     }
     return true;
 }
-fn bounds_match<a, b>(got: (&a clod::Bounds), f: (&b u8[][]), at: u64) -> bool {
-    mut ok = true;
+fn bounds_match<a, b>(got: &a clod::Bounds, f: &b u8[][], at: u64) -> bool {
+    mut ok := true;
     for k in 3 {
-        ok = ok && (f32_bits(got.center[k]) == number(&f[at + k]));
+        ok = ok && (got.center[k].exact_bits().u64() == number(&f[at + k]));
     }
-    return ok && (f32_bits(got.radius) == number(&f[at + 3])) && (f32_bits(got.error) == number(&f[at + 4]));
+    return ok && (got.radius.exact_bits().u64() == number(&f[at + 3])) && (got.error.exact_bits().u64() == number(&f[at + 4]));
 }
 
 fn main() -> u64 {
     text := read_all("tests/clusterlod_expected.txt");
     mut failures: u64 = 0;
     mut checks: u64 = 0;
-    mut config = clod::default_config(64);
-    mut mesh = clod::Mesh { indices: u64[], vertex_count: 0, positions: f32[], stride: 3, attributes: f32[], attribute_stride: 5, lock: u8[], weights: f32[0.5, 0.5, 0.5], protect_mask: 0 };
-    mut lod = clod::Lod { groups: clod::Group[], clusters: clod::Cluster[] };
-    mut nodes = clod::Node[];
-    mut name = u8[];
+    mut config := clod::default_config(64);
+    mut mesh := clod::Mesh { indices: u64[], vertex_count: 0, positions: f32[], stride: 3, attributes: f32[], attribute_stride: 5, lock: u8[], weights: f32[0.5, 0.5, 0.5], protect_mask: 0 };
+    mut lod := clod::Lod { groups: clod::Group[], clusters: clod::Cluster[] };
+    mut nodes := clod::Node[];
+    mut name := u8[];
     mut gi: u64 = 0;
     mut ci: u64 = 0;
     mut ni: u64 = 0;
@@ -73,10 +72,10 @@ fn main() -> u64 {
         if text[i] != 10 {
             continue;
         }
-        mut f = u8[][];
-        mut s = start;
+        mut f := u8[][];
+        mut s := start;
         while s < i {
-            mut e = s;
+            mut e := s;
             while (e < i) && (text[e] != 32) {
                 e += 1;
             }
@@ -97,18 +96,18 @@ fn main() -> u64 {
             config.simplify_dilate_borders = (flags & 4) != 0;
             config.simplify_preserve_folds = (flags & 8) != 0;
             config.cluster_spatial = true;
-            config.cluster_fill_weight = f32_from_bits(number(&f[7]));
-            config.simplify_ratio = f32_from_bits(number(&f[8]));
+            config.cluster_fill_weight = f32::from_bits(number(&f[7]).wrap_u32());
+            config.simplify_ratio = f32::from_bits(number(&f[8]).wrap_u32());
             mesh.protect_mask = number(&f[9]);
-            config.simplify_error_edge_limit = f32_from_bits(number(&f[11]));
-            config.simplify_error_merge_additive = f32_from_bits(number(&f[12]));
+            config.simplify_error_edge_limit = f32::from_bits(number(&f[11]).wrap_u32());
+            config.simplify_error_merge_additive = f32::from_bits(number(&f[12]).wrap_u32());
             continue;
         }
         if same(&tag, "pos") {
             mesh.vertex_count = number(&f[1]);
             mesh.positions = f32[];
             for k in mesh.vertex_count * 3 {
-                mesh.positions.push(f32_from_bits(number(&f[k + 2])));
+                mesh.positions.push(f32::from_bits(number(&f[k + 2]).wrap_u32()));
             }
             continue;
         }
@@ -122,7 +121,7 @@ fn main() -> u64 {
         if same(&tag, "attr") {
             mesh.attributes = f32[];
             for k in number(&f[1]) {
-                mesh.attributes.push(f32_from_bits(number(&f[k + 2])));
+                mesh.attributes.push(f32::from_bits(number(&f[k + 2]).wrap_u32()));
             }
             continue;
         }
@@ -146,7 +145,7 @@ fn main() -> u64 {
             continue;
         }
         checks += 1;
-        mut ok = true;
+        mut ok := true;
         if same(&tag, "group") {
             ok = gi < lod.groups.len();
             if ok {
@@ -171,13 +170,13 @@ fn main() -> u64 {
             c := &lod.clusters[ci - 1];
             ok = c.positions.len() == f.len() - 1;
             for k in f.len() - 1 {
-                ok = ok && (f32_bits(c.positions[k]) == number(&f[k + 1]));
+                ok = ok && (c.positions[k].exact_bits().u64() == number(&f[k + 1]));
             }
         }
         if same(&tag, "final") {
             ok = mesh.positions.len() == f.len() - 1;
             for k in f.len() - 1 {
-                ok = ok && (f32_bits(mesh.positions[k]) == number(&f[k + 1]));
+                ok = ok && (mesh.positions[k].exact_bits().u64() == number(&f[k + 1]));
             }
         }
         if same(&tag, "nodes") {
