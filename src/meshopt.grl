@@ -37,7 +37,7 @@ fn position_key<a>(p: &a f32[], at: u64) -> u8[]? {
         if v != v {
             return None;
         }
-        mut b := v.exact_bits().u64();
+        mut b := v.to_bits().u64();
         if v == 0.0 {
             b = 0;
         }
@@ -716,7 +716,7 @@ fn radix_order<a>(keys: &a f32[], n: u64) -> u64[] {
             hist.push(0);
         }
         for i in n {
-            id := (radix_key(keys[i].exact_bits().u64()) >> shift) & 1023;
+            id := (radix_key(keys[i].to_bits().u64()) >> shift) & 1023;
             hist[id + 1] = hist[id + 1] + 1;
         }
         for i in 1024 {
@@ -728,7 +728,7 @@ fn radix_order<a>(keys: &a f32[], n: u64) -> u64[] {
         }
         for i in n {
             f := order[i];
-            id := (radix_key(keys[f].exact_bits().u64()) >> shift) & 1023;
+            id := (radix_key(keys[f].to_bits().u64()) >> shift) & 1023;
             next[hist[id]] = f;
             hist[id] = hist[id] + 1;
         }
@@ -2600,7 +2600,7 @@ pub fn simplify<a, b, c>(indices: &a u64[], positions: &b f32[], vertex_count: u
         }
         mut keys := u64[];
         for ci in count {
-            bitsv := cerr[ci].exact_bits().u64();
+            bitsv := cerr[ci].to_bits().u64();
             mut key := ((bitsv << 1) & 4294967295) >> 20;
             if 2559 < key {
                 key = 2559;
