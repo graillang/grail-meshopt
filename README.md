@@ -54,7 +54,7 @@ with the above back Abundance's cluster LOD builder.
 
 ```toml
 [dependencies]
-meshopt = { git = "https://github.com/sashaduke/grail-meshopt", rev = "COMMIT" }
+meshopt = { git = "https://github.com/graillang/grail-meshopt", rev = "COMMIT" }
 ```
 
 Grail 0.4.2's native backend computes wrong values here (its optimiser leaves the `0.0` operand of
